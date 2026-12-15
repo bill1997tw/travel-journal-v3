@@ -15,7 +15,7 @@ test("favorite journal has an account-level navigation view and editor", () => {
   assert.match(html, /id="view-favorites"/u);
   assert.match(html, /id="favorite-form"/u);
   assert.match(html, /id="favorite-collection-form"/u);
-  assert.match(html, /account-favorites\.js\?v=v9/u);
+  assert.match(html, /account-favorites\.js\?v=v10/u);
 });
 
 test("favorites load and write only through private account tables", () => {
@@ -104,6 +104,6 @@ test("private favorite covers are copied into durable guide snapshot assets", ()
 });
 
 test("favorite release invalidates offline shell", () => {
-  assert.match(sw, /voyage-book-shell-v93/u);
+  assert.match(sw, /voyage-book-shell-v96/u);
   assert.match(sw, /\.\/account-favorites\.js/u);
 });

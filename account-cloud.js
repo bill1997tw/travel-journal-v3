@@ -2430,6 +2430,7 @@
             <strong class="account-cloud-email"></strong>
           </div>
           <div class="account-cloud-account-actions">
+            <button type="button" class="btn btn-secondary account-cloud-assistant">AI 助理與 API 管理</button>
             <button type="button" class="btn btn-secondary account-cloud-refresh">重新整理</button>
             <button type="button" class="btn btn-secondary account-cloud-signout">登出</button>
           </div>

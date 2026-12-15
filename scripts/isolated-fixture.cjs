@@ -1,0 +1,65 @@
+const {PGlite}=require("@electric-sql/pglite");
+const fs=require("node:fs");
+const path=require("node:path");
+const {randomBytes}=require("node:crypto");
+const {createHandler}=require("../connector/handler");
+const [a,b,trip,extra,other,fav]=Array.from({length:6},(_,i)=>"00000000-0000-4000-8000-00000000000"+(i+1));
+const origin="https://voyage.example";
+async function fixture() {
+  const db=new PGlite();
+  await db.exec(`
+    create role anon;
+    create role authenticated;
+    create schema auth;
+    create function auth.uid() returns uuid language sql stable as
+      $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+    grant usage on schema auth to authenticated;
+    create table profiles(user_id uuid primary key, retired_at timestamptz);
+    create table trips(id uuid primary key,title text,destination text,start_date date,end_date date,
+      base_currency text default 'TWD',archived_at timestamptz);
+    create table trip_members(trip_id uuid,user_id uuid,role text);
+    create table trip_documents(trip_id uuid,state jsonb);
+    create table favorite_items(id uuid primary key,user_id uuid,title text,kind text default 'place',
+      location text default '', tags text[] default '{}', notes text);
+    grant select on all tables in schema public to authenticated;
+    alter table profiles enable row level security;
+    alter table trip_members enable row level security;
+    alter table trips enable row level security;
+    alter table trip_documents enable row level security;
+    alter table favorite_items enable row level security;
+    create policy self on profiles for select to authenticated using(user_id=auth.uid());
+    create policy members on trip_members for select to authenticated using(user_id=auth.uid());
+    create policy mine on trips for select to authenticated using
+      (exists(select 1 from trip_members where trip_id=id and user_id=auth.uid()));
+    create policy doc on trip_documents for select to authenticated using
+      (exists(select 1 from trips where id=trip_id));
+    create policy private on favorite_items for select to authenticated using(user_id=auth.uid());
+    insert into profiles values ('${a}',null),('${b}',null);
+    insert into trips(id,title) values ('${trip}','Muse 釜山'),('${extra}','未授權'),('${other}','B 私人');
+    insert into trip_members values ('${trip}','${a}','viewer'),('${extra}','${a}','owner'),('${other}','${b}','owner');
+    insert into trip_documents values ('${trip}','{"trip":{"members":["小熊","小鹿"],"repayInfo":"SECRET",
+      "tickets":[{"url":"SECRET"}],"itinerary":{"days":[{"theme":"海岸","items":[
+        {"time":"10:00","title":"海雲臺","type":"place","address":"釜山","content":"SECRET"}]}]}}}');
+    insert into favorite_items(id,user_id,title,notes) values
+      ('${fav}','${a}','甜點','SECRET'), ('${b}','${b}','B 私人','SECRET'), ('${trip}','${a}','舊收藏','');
+  `);
+  const dir=path.resolve(__dirname,"../supabase/migrations");
+  for(const file of fs.readdirSync(dir).filter(f=>f.endsWith(".sql")).sort()){
+    await db.exec(fs.readFileSync(path.join(dir,file),"utf8"));
+  }
+  const transaction=fn=>db.transaction(async tx=>{
+    await tx.exec("set local role voyage_connector");
+    return fn(async (query,params=[])=>(await tx.query(query,params)).rows);
+  });
+  const handle=createHandler({origin,transaction,pepper:randomBytes(32).toString("hex"),
+    verify:async token=>({"Bearer A":a,"Bearer B":b})[token]});
+  async function request(route,token,body,options={}) {
+    const headers={origin,"x-forwarded-proto":"https","content-type":"application/json"};
+    if(token) headers[token.startsWith("Bearer ")?"authorization":"x-api-key"]=token;
+    const result={headers:{},setHeader(k,v){this.headers[k]=v},end(v){this.body=JSON.parse(v)}};
+    await handle({method:body?"POST":"GET",url:"/api/v1/"+route,body,headers,...options},result);
+    return result;
+  }
+  return {db,request,transaction};
+}
+module.exports={fixture,a,b,trip,extra,other,fav};

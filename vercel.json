@@ -1,5 +1,10 @@
 {
   "cleanUrls": true,
+  "buildCommand": "npm run build:preview",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/api/v1/:path*", "destination": "/api/connector?__route=:path*" }
+  ],
   "crons": [
     {
       "path": "/api/account-deletion-recovery",

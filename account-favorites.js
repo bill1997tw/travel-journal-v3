@@ -244,6 +244,9 @@
           <div class="favorite-card-body">
             <p class="favorite-card-location">${item.location ? `📍 ${escapeHtml(item.location)}` : escapeHtml(getCollectionName(item.collection_id))}</p>
             <h3>${escapeHtml(item.title)}</h3>
+            ${Number.isInteger(item.personal_rating) && item.personal_rating >= 1 && item.personal_rating <= 5
+              ? `<p class="favorite-card-location" style="color:#a66b05">個人評分 ${"★".repeat(item.personal_rating)}${"☆".repeat(5 - item.personal_rating)} ${item.personal_rating}/5</p>`
+              : ""}
             ${favoriteNotesHtml(item.notes)}
             ${(item.tags || []).length ? `<div class="favorite-tags">${item.tags.map(tag => tagHtml(tag)).join("")}</div>` : ""}
             <div class="favorite-card-actions">
@@ -438,12 +441,20 @@
     state.editingTags = [...(item?.tags || [])].slice(0, MAX_TAGS);
     renderTagEditor();
     ui.notes.value = item?.notes || "";
+    ui.rating.value = item?.personal_rating ?? "";
+    ui.rating.disabled = !state.ratingAvailable;
+    ui.ratingUnavailable.hidden = Boolean(state.ratingAvailable);
     ui.modalTitle.textContent = item ? "編輯收藏" : "新增收藏";
     openModal(ui.modal);
   }
 
   async function saveFavorite(event) {
     event.preventDefault();
+    const rating = state.ratingAvailable ? ui.rating.value : "";
+    if (rating !== "" && !/^[1-5]$/.test(rating)) {
+      setStatus("個人評分必須介於 1 到 5 星。", true);
+      return;
+    }
     if (!state.client || !state.user) return;
     addPendingTags(ui.tagInput.value);
     const rawSource = ui.sourceUrl.value.trim();
@@ -483,6 +494,7 @@
       updated_at: new Date().toISOString()
     };
     if (!payload.title) return;
+    if (state.ratingAvailable) payload.personal_rating = rating === "" ? null : Number(rating);
     const id = ui.favoriteId.value;
     const query = id
       ? state.client.from("favorite_items").update(payload).eq("id", id).eq("user_id", state.user.id)
@@ -680,10 +692,17 @@
     state.loading = true;
     setStatus("正在從私人雲端載入收藏…");
     render();
-    const [collectionsResult, itemsResult] = await Promise.all([
+    const itemColumns = "id,user_id,collection_id,title,kind,source_url,cover_url,location,tags,notes,created_at,updated_at";
+    const loadItems = (columns) => state.client.from("favorite_items")
+      .select(columns).order("created_at", { ascending: false });
+    const [collectionsResult, ratingResult] = await Promise.all([
       state.client.from("favorite_collections").select("id,user_id,name,sort_order,created_at,updated_at").order("sort_order").order("created_at"),
-      state.client.from("favorite_items").select("id,user_id,collection_id,title,kind,source_url,cover_url,location,tags,notes,created_at,updated_at").order("created_at", { ascending: false })
+      loadItems(`${itemColumns},personal_rating`)
     ]);
+    const missingRating = ["42703", "PGRST204"].includes(ratingResult.error?.code)
+      && /personal_rating/.test(ratingResult.error.message || "");
+    const itemsResult = missingRating ? await loadItems(itemColumns) : ratingResult;
+    state.ratingAvailable = !ratingResult.error;
     state.loading = false;
     const error = collectionsResult.error || itemsResult.error;
     if (error) {
@@ -750,6 +769,8 @@
       tagList: document.getElementById("favorite-tag-list"),
       tagAdd: document.getElementById("favorite-tag-add"),
       notes: document.getElementById("favorite-notes"),
+      rating: document.getElementById("favorite-personal-rating"),
+      ratingUnavailable: document.getElementById("favorite-rating-unavailable"),
       collectionModal: document.getElementById("favorite-collection-modal"),
       collectionForm: document.getElementById("favorite-collection-form"),
       collectionName: document.getElementById("favorite-collection-name"),

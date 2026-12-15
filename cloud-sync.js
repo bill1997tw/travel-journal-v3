@@ -3,7 +3,7 @@
   if (bootstrapConfig.cloudMode === "account") {
     const loadAccountCloud = () => {
       const accountScript = document.createElement("script");
-      accountScript.src = bootstrapConfig.accountCloudScript || "account-cloud.js?v=v38";
+      accountScript.src = bootstrapConfig.accountCloudScript || "account-cloud.js?v=v39";
       accountScript.defer = true;
       accountScript.dataset.voyageCloudMode = "account";
       accountScript.addEventListener("error", () => {
@@ -514,7 +514,7 @@
         reloadingForFreshWorker = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register("./sw.js?v=v93", { updateViaCache: "none" })
+      navigator.serviceWorker.register("./sw.js?v=v96", { updateViaCache: "none" })
         .then((registration) => registration.update())
         .catch((error) => {
           console.warn("Service worker registration failed:", error);

@@ -1,0 +1,130 @@
+(() => {
+  const path="/api/v1/management";
+  let active;
+  function element(tag,text,attrs={}) {
+    const el=document.createElement(tag);
+    if (text!=null) el.textContent=text;
+    Object.assign(el,attrs);
+    return el;
+  }
+  function date(value) {
+    return value ? new Date(value).toLocaleString("zh-TW") : "尚未使用";
+  }
+  async function open() {
+    if (active) return;
+    const client=window.getVoyageSupabaseClient?.();
+    if (!client) return;
+    const dialog=element("dialog",null,{className:"assistant-dialog"});
+    active=dialog;
+    dialog.setAttribute("aria-labelledby","assistant-heading");
+    const close=element("button","關閉",{className:"btn btn-secondary",type:"button"});
+    close.onclick=()=>dialog.close();
+    const heading=element("h2","AI 助理與 API 管理",{id:"assistant-heading"});
+    const header=element("div",null,{className:"assistant-header"});
+    header.append(heading,close);
+    const status=element("p","驗證帳號中…",{role:"status"});
+    const content=element("div");
+    dialog.append(header,status,content);
+    document.body.append(dialog);
+    dialog.showModal();
+    const hide=()=>dialog.close();
+    window.addEventListener("pagehide",hide);
+    let userId;
+    const subscription=client.auth.onAuthStateChange((_event,session)=>{
+      if (!session || (userId && userId!==session.user.id)) dialog.close();
+    });
+    dialog.onclose=()=>{
+      window.removeEventListener("pagehide",hide);
+      subscription?.data?.subscription?.unsubscribe();
+      content.replaceChildren();
+      dialog.remove();
+      active=null;
+    };
+    async function call(body) {
+      const {data:{session}}=await client.auth.getSession();
+      if (!session || (userId && userId!==session.user.id) || !dialog.open) throw Error("請重新登入。");
+      userId=session.user.id;
+      const response=await fetch(path,{
+        method:body?"POST":"GET",cache:"no-store",redirect:"error",
+        headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},
+        body:body?JSON.stringify(body):undefined
+      });
+      if (!response.ok) throw Error(({401:"請重新登入。",403:"授權已變更，請重新開啟管理頁。",
+        429:"操作頻繁，請稍候再試。",503:"此環境尚未啟用 AI 連線，或服務暫時無法使用。"
+      })[response.status]||"無法完成操作，請重新開啟確認。");
+      return response.json();
+    }
+    function failed(err) {
+      status.textContent=err.message;
+      status.scrollIntoView?.({block:"nearest"});
+    }
+    async function load() {
+      const {trips,keys,events}=await call();
+      if (!dialog.open) return;
+      content.replaceChildren();
+      status.textContent="僅開放讀取。金鑰可交給助理的安全憑證欄位，請勿貼到對話。";
+      const form=element("form");
+      const makeInput=(caption,props)=>{
+        const label=element("label",caption);
+        const input=element("input",null,props);
+        label.append(input);
+        form.append(label);
+        return input;
+      };
+      const name=makeInput("連接器名稱",{required:true,maxLength:60,value:"Muse",className:"form-input"});
+      const expiry=makeInput("有效天數（1～90）",{required:true,type:"number",min:"1",max:"90",value:"30",className:"form-input"});
+      form.append(element("h3","授權旅程"));
+      if (!trips.length) form.append(element("p","沒有可選的雲端旅程。"));
+      const choices=trips.map(t=>makeInput(t.title+" · "+t.id.slice(0,8),{type:"checkbox",value:t.id}));
+      const favorites=makeInput("另授權我的全部私人收藏（含個人評分）",{type:"checkbox"});
+      const submit=element("button","建立唯讀金鑰",{className:"btn btn-primary"});
+      form.append(submit);
+      form.onsubmit=async event=>{
+        event.preventDefault();
+        const trips=choices.filter(c=>c.checked).map(c=>c.value);
+        const scopes=trips.length?["trips:read"]:[];
+        if (favorites.checked) scopes.push("favorites:read");
+        if (!scopes.length) return failed(Error("請先選擇旅程或收藏。"));
+        if (!window.confirm("確定授權這些資料？完整金鑰只會顯示一次。")) return;
+        submit.disabled=true;
+        try {
+          const {key}=await call({action:"create",label:name.value,days:Number(expiry.value),trips,scopes});
+          if (!dialog.open) return;
+          const secret=element("textarea",null,{readOnly:true,value:key,rows:4,className:"form-input",autocomplete:"off"});
+          secret.setAttribute("aria-label","一次性顯示金鑰");
+          const done=element("button","已安全保存，隱藏金鑰",{className:"btn btn-primary"});
+          done.onclick=()=>{secret.value="";content.replaceChildren();load().catch(failed)};
+          content.replaceChildren(secret,done);
+          status.textContent="僅顯示這一次，請立即存到連接器的 X-API-Key 欄位。";
+          secret.select();
+        } catch (e) {failed(e);submit.disabled=false}
+      };
+      content.append(form,element("h3","我的連接器"));
+      if (!keys.length) content.append(element("p","尚未建立金鑰。"));
+      for (const k of keys) {
+        const row=element("article");
+        const state=k.revoked_at?"已撤銷":Date.parse(k.expires_at)<=Date.now()?"已過期":"使用中";
+        row.append(element("strong",k.label+" · "+k.id.slice(0,8)+" · "+state),
+          element("p",k.trips.length+" 趟旅程"+(k.scopes.includes("favorites:read")?"、私人收藏":"")),
+          element("p","建立："+date(k.created_at)+"｜到期："+date(k.expires_at)+"｜最後使用："+date(k.last_used)));
+        if (state==="使用中") {
+          const revoke=element("button","撤銷",{className:"btn btn-secondary"});
+          revoke.onclick=async()=>{
+            if (!window.confirm("確定立即撤銷這把金鑰？")) return;
+            revoke.disabled=true;
+            try {await call({action:"revoke",id:k.id});await load()} catch(e){failed(e);revoke.disabled=false}
+          };
+          row.append(revoke);
+        }
+        content.append(row);
+      }
+      content.append(element("h3","最近操作"));
+      for (const e of events) content.append(element("p",[date(e.at),e.key_id?.slice(0,8)||"本人",
+        e.operation,e.target?.slice(0,8),e.status].filter(Boolean).join(" · ")));
+    }
+    load().catch(failed);
+  }
+  document.addEventListener("click",event=>{
+    if (event.target.closest(".account-cloud-assistant")) open();
+  });
+})();

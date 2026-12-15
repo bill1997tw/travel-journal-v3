@@ -1,4 +1,4 @@
-const CACHE_NAME = "voyage-book-shell-v93";
+const CACHE_NAME = "voyage-book-shell-v96";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -9,14 +9,16 @@ const APP_SHELL = [
   "./app.js?v=v51",
   "./media-uploader.js?v=v3",
   "./account-cloud-share.js?v=v16",
-  "./account-favorites.js?v=v9",
+  "./account-favorites.js?v=v10",
+  "./assistant.js?v=v1",
+  "./assistant.css?v=v1",
   "./tag-chips.js?v=v1",
   "./itinerary-time.js?v=v1",
   "./app-entry.js?v=v41",
   "./mobile-viewport.js?v=v4",
   "./trip-identity.js?v=v1",
   "./local-account-vault.js?v=v1",
-  "./cloud-sync.js?v=v39",
+  "./cloud-sync.js?v=v40",
   "./exchange-rate.js?v=v1",
   "./supabase-config.js",
   "./manifest.webmanifest",
@@ -59,6 +61,8 @@ self.addEventListener("fetch", (event) => {
 
   const requestUrl = new URL(event.request.url);
   const pathname = requestUrl.pathname || "";
+  if (requestUrl.origin !== self.location.origin || pathname.startsWith("/api/") ||
+      event.request.headers.has("authorization") || event.request.headers.has("x-api-key")) return;
   const extensionMatch = pathname.match(/\.[a-z0-9]+$/i);
   const extension = extensionMatch ? extensionMatch[0].toLowerCase() : "";
   const isNavigationRequest = event.request.mode === "navigate";

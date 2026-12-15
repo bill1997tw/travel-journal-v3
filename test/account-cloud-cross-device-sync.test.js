@@ -40,5 +40,5 @@ test("an applied cloud update redraws the open workspace without losing context"
 });
 
 test("cross-device release uses a fresh account cloud script URL", () => {
-  assert.match(configSource, /account-cloud\.js\?v=account_cloud_v38/);
+  assert.match(configSource, /account-cloud\.js\?v=account_cloud_v39/);
 });

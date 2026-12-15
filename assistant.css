@@ -1,0 +1,18 @@
+body:has(.assistant-dialog[open]) { overflow: hidden; }
+.assistant-dialog {
+  width:min(36rem,92vw); max-height:85dvh; margin:auto; box-sizing:border-box;
+  overflow:auto; overscroll-behavior:contain; color:var(--text-main, #433428);
+  background:var(--bg-card, #fffaf5); border:0; border-radius:1.3rem;
+  padding:0 clamp(1rem,4vw,2rem) 1.4rem; overflow-wrap:anywhere;
+}
+.assistant-dialog::backdrop { background:rgba(38,27,20,.48); backdrop-filter:blur(5px); }
+.assistant-dialog .assistant-header { position:sticky; top:0; background:inherit; display:flex; align-items:center;
+  justify-content:space-between; gap:1rem; padding:1rem 0; z-index:1; }
+.assistant-dialog h2 { font-size:1.2rem; }
+.assistant-dialog form,.assistant-dialog article {display:grid; gap:.8rem; border-block:1px solid #ab774330; padding:1rem 0; margin:.8rem 0;}
+.assistant-dialog label {display:grid; gap:.4rem;}
+.assistant-dialog label:has([type=checkbox]) {display:flex; justify-content:space-between;align-items:center;min-height:44px;}
+.assistant-dialog input[type=checkbox] {width:1.25rem;height:1.25rem;flex:none;accent-color:#b74d23;}
+.assistant-dialog :is(textarea,input) {font-size: max(1rem,16px);min-width:0;max-width:100%;}
+.assistant-dialog p {font-size:.91rem;line-height:1.65;}
+.assistant-dialog button {justify-self:start;flex:none;}
