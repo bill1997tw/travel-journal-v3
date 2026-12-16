@@ -1,0 +1,10 @@
+.env*
+supabase/
+test/
+docs/
+scripts/isolated-fixture.cjs
+scripts/connector-browser.cjs
+local-server.js
+*.log
+dist/
+node_modules/

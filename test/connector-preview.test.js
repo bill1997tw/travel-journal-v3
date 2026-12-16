@@ -23,6 +23,11 @@ const env={
   CONNECTOR_PEPPER:"NOT_A_SECRET".repeat(4),
   CONNECTOR_DB_URL:"postgresql://voyage_runtime."+ref+":fixture@aws-0-fixture.pooler.supabase.com:6543/postgres"
 };
+test("valid preview initializes the installed Postgres driver without connecting",()=>{
+  const config=require("../api/connector").configuration(env);
+  assert.equal(typeof config.transaction,"function");
+  assert.equal(config.origin,"https://"+env.VERCEL_URL);
+});
 test("reject missing, production, wrong project, legacy credentials or mismatched pool before build",()=>{
   const invalid=Object.keys(env).map(k=>({...env,[k]:undefined}));
   for(const override of [

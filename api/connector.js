@@ -1,5 +1,5 @@
 "use strict";
-const postgres = require("postgres");
+const { default: postgres } = require("postgres");
 const { createHandler } = require("../connector/handler");
 
 function configuration(env) {
