@@ -1475,7 +1475,7 @@ function switchView(viewName) {
   } else if (viewName === "budget") {
     renderBudgetCharts();
   } else if (viewName === "favorites") {
-    window.voyageFavorites?.render?.();
+    window.voyageFavorites?.reload?.();
   }
 
   window.scrollTo({ top: 0, behavior: "smooth" });

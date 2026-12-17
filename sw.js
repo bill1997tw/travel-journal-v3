@@ -1,4 +1,4 @@
-const CACHE_NAME = "voyage-book-shell-v96";
+const CACHE_NAME = "voyage-book-shell-v97";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -6,7 +6,7 @@ const APP_SHELL = [
   "./cloud-sync.css?v=v40",
   "./app-entry.css?v=v35",
   "./mobile-viewport.css?v=v4",
-  "./app.js?v=v51",
+  "./app.js?v=v52",
   "./media-uploader.js?v=v3",
   "./account-cloud-share.js?v=v16",
   "./account-favorites.js?v=v10",
@@ -18,7 +18,7 @@ const APP_SHELL = [
   "./mobile-viewport.js?v=v4",
   "./trip-identity.js?v=v1",
   "./local-account-vault.js?v=v1",
-  "./cloud-sync.js?v=v40",
+  "./cloud-sync.js?v=v41",
   "./exchange-rate.js?v=v1",
   "./supabase-config.js",
   "./manifest.webmanifest",

@@ -68,6 +68,19 @@ test("favorite UI: legacy cloud rows, add, edit, remove, SQL constraints, connec
     assert.equal(await rating(),value?Number(value):null);
     assert.equal(d.querySelector(".favorite-card").textContent.includes("個人評分"),!!value);
   }
+  // Another device updates the same persisted row while this tab is open.
+  // Feed the same cloud-read boundary a fresh row, not this tab's saved form.
+  const [changed]= (await db.query("update favorite_items set personal_rating=3 where id=$1 returning personal_rating",[trip])).rows;
+  rows=[{...rows[0],...changed}];
+  w.scrollTo=()=>{};
+  w.setActiveNav=()=>{};
+  w.refreshResponsiveShell=()=>{};
+  w.renderDashboard=()=>{};
+  w.eval("let currentPrimaryView, activeTripId;");
+  const switchView=source("app.js").match(/^function switchView\(viewName\) \{[\s\S]*?^\}/m)[0];
+  w.eval(switchView+"\nswitchView('dashboard');switchView('favorites');");
+  await until(()=>d.querySelector(".favorite-card")?.textContent.includes("3/5"));
+  assert.equal(await rating(),3);
   missing=true;
   await w.voyageFavorites.reload();
   d.querySelector("[data-favorite-edit]").click();
