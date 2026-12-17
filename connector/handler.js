@@ -83,7 +83,7 @@ async function read(q,ctx,route,query,key) {
   return ok({[field]:row.data??[]});
 }
 
-function createHandler({transaction,verify,pepper,origin,v2Enabled=false}) {
+function createHandler({transaction,verify,pepper,origin,v2Enabled=false,v1Enabled=true,requiredHost,productionMode=false}) {
   return async function handle(req,res) {
     const requestId=randomUUID();
     res.setHeader("Cache-Control","private, no-store, max-age=0");
@@ -98,6 +98,7 @@ function createHandler({transaction,verify,pepper,origin,v2Enabled=false}) {
     try {
       const {headers,method}=req;
       if (!req.socket?.encrypted && headers["x-forwarded-proto"]!=="https") return send(error(403,"HTTPS_REQUIRED"));
+      if (requiredHost && headers.host!==requiredHost) return send(missing());
       const url = new URL(req.url,origin);
       // Vercel can preserve the public path while appending the rewrite query.
       // Never let a query choose a different public route.
@@ -123,9 +124,10 @@ function createHandler({transaction,verify,pepper,origin,v2Enabled=false}) {
       if (!transaction || !pepper || pepper.length<32) return send(error(503,"DISABLED"));
       if(url.pathname.startsWith("/api/v2/")) {
         if(!v2Enabled)return send(error(503,"DISABLED"));
-        if(path==="/openapi.json"&&method==="GET"&&!url.search)return send(ok(require("./v2-contract").v2Spec(origin)));
+        if(path==="/openapi.json"&&method==="GET"&&!url.search)return send(ok(require("./v2-contract").v2Spec(origin,{productionMode})));
         return send(await v2({transaction,verify,origin,take,hash:str=>digest(pepper,str),req,path,query:url.searchParams}));
       }
+      if(!v1Enabled)return send(error(503,"DISABLED"));
       if (path==="/openapi.json" && method==="GET" && !url.search) return send(ok(spec(origin)));
       const management=path==="/management";
       const segment=path.split("/")[2];

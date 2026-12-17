@@ -1,0 +1,7 @@
+{
+  "framework": null,
+  "routes": [
+    {"src":"^/openapi\\.json$","dest":"/api/entry"},
+    {"src":"^/api/v2/.*$","dest":"/api/entry"}
+  ]
+}

@@ -7,6 +7,29 @@ const v=(f,path,key,body,method)=>f.request("",key,body,{url:url+path,...(method
 const issue=(f,who,collection,scopes)=>v(f,"management","Bearer "+who,{action:"create",collection,scopes});
 const create=title=>({title});
 
+test("a title-only create preview and approved commit survive the deployed driver's JSONB parameter encoding",async t=>{
+  const path=require("node:path");
+  const {pathToFileURL}=require("node:url");
+  const {types}=await import(pathToFileURL(path.join(path.dirname(require.resolve("postgres")),"types.js")));
+  const f=await fixture({v2Enabled:true,parameterEncoder:(sql,params)=>params.map((param,i)=>
+    new RegExp("\\$"+(i+1)+"::jsonb\\b").test(sql)?types.json.serialize(param):param)});
+  t.after(()=>f.db.close());
+  const {body:{key}}=await issue(f,"A",collectionA,["favorites:write"]);
+  const item={title:"BB v2 驗收測試收藏"};
+  const response=await v(f,"favorites",key,item);
+  assert.equal(response.statusCode,200);
+  const {previewId,digest,duplicates}=response.body;
+  assert.deepEqual(duplicates,[]);
+  assert.equal((await f.db.query("select count(*)::int n from favorite_items where title=$1",[item.title])).rows[0].n,0);
+  assert.equal((await v(f,"management","Bearer A",{action:"review",previewId})).body.preview.entries[0].title,item.title);
+  const commit={previewId,idempotencyKey:randomUUID()};
+  assert.equal((await v(f,"favorite-imports/commit",key,commit)).statusCode,409);
+  assert.equal((await v(f,"management","Bearer A",{action:"approve",previewId,digest})).statusCode,200);
+  const result=await v(f,"favorite-imports/commit",key,commit);
+  assert.equal(result.statusCode,200);
+  assert.deepEqual((await v(f,"favorite-imports/commit",key,commit)).body,result.body);
+});
+
 test("v2 defaults disabled and old keys cannot use v2",async t=>{
   const off=await fixture();t.after(()=>off.db.close());
   assert.equal((await v(off,"favorites",null)).statusCode,503);
@@ -14,6 +37,24 @@ test("v2 defaults disabled and old keys cannot use v2",async t=>{
   const {body}=await on.request("management","Bearer A",{action:"create",label:"old",scopes:["favorites:read"],trips:[]});
   assert.equal((await v(on,"favorites",body.key)).statusCode,401);
   assert.equal((await issue(on,"B",collectionA,["favorites:write"])).statusCode,404);
+});
+
+test("a collection-scoped v2 key cannot list or edit a second collection owned by the same account",async t=>{
+  const f=await fixture({v2Enabled:true});t.after(()=>f.db.close());
+  const otherCollection=randomUUID(),otherItem=randomUUID();
+  await f.db.query("insert into favorite_collections(id,user_id) values($1,$2)",[otherCollection,a]);
+  await f.db.query("insert into favorite_items(id,user_id,collection_id,title) values($1,$2,$3,$4)",
+    [otherItem,a,otherCollection,"QA second collection marker"]);
+  const {body:{key}}=await issue(f,"A",collectionA,["favorites:read","favorites:write"]);
+  const {body:{key:otherKey}}=await issue(f,"A",otherCollection,["favorites:read"]);
+  const other=(await v(f,"favorites",otherKey)).body.items.find(x=>x.id===otherItem);
+  assert.ok(other,"the second collection's data is actually present");
+  const response=await v(f,"favorites",key);
+  assert.equal(response.statusCode,200);
+  assert.ok(response.body.items.some(x=>x.id===fav));
+  assert.ok(!response.body.items.some(x=>x.id===otherItem));
+  assert.equal((await v(f,"favorites/"+otherItem,key,{title:"must not change",version:other.version},"PATCH")).statusCode,404);
+  assert.equal((await v(f,"favorites",otherKey)).body.items[0].title,"QA second collection marker");
 });
 
 test("v2 requires human approval, preserves idempotency and denies foreign targets",async t=>{

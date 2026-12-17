@@ -5,9 +5,11 @@ docs/
 PROGRESS.md
 graft/
 qa-gateway/
+qa-v2-gateway/
 scripts/isolated-fixture.cjs
 scripts/connector-browser.cjs
 scripts/test-mobile-layout.cjs
+scripts/pack-qa-v2-gateway.cjs
 local-server.js
 *.log
 dist/

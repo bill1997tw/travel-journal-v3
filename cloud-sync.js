@@ -514,7 +514,7 @@
         reloadingForFreshWorker = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register("./sw.js?v=v100", { updateViaCache: "none" })
+      navigator.serviceWorker.register("./sw.js?v=v101", { updateViaCache: "none" })
         .then((registration) => registration.update())
         .catch((error) => {
           console.warn("Service worker registration failed:", error);

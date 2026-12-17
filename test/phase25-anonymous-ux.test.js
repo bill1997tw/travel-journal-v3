@@ -76,11 +76,11 @@ test("mobile form controls avoid iOS focus zoom without disabling page zoom", ()
 });
 
 test("service worker upgrades mutable assets and reloads a newly controlled page once", () => {
-  assert.match(worker, /voyage-book-shell-v100/);
+  assert.match(worker, /voyage-book-shell-v101/);
   assert.match(worker, /mobile-viewport\.css\?v=v6/);
   assert.match(worker, /mobile-viewport\.js\?v=v4/);
   assert.match(worker, /cache: "reload"/);
-  assert.match(cloudSync, /register\("\.\/sw\.js\?v=v100", \{ updateViaCache: "none" \}\)/);
+  assert.match(cloudSync, /register\("\.\/sw\.js\?v=v101", \{ updateViaCache: "none" \}\)/);
   assert.match(cloudSync, /hadServiceWorkerController/);
   assert.match(cloudSync, /controllerchange/);
 });

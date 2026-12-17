@@ -54,14 +54,16 @@
       })[response.status]||"無法完成操作，請重新開啟確認。");
       return response.json();
     }
+    const readOnlyManager=location.hostname!=="travel-journal-v3.vercel.app";
     async function appendWriteControls() {
       const endpoint="/api/v2/management";
       const {keys}=await call(undefined,endpoint);
       const {data:collections,error}=await client.from("favorite_collections")
         .select("id,name").eq("user_id",userId).order("name");
-      if (!dialog.open || error) return;
+      if (!dialog.open) return;
+      if (error) throw Error("無法載入雲端收藏資料夾。");
       const section=element("section");
-      section.append(element("h3","收藏寫入（隔離測試）"),
+      section.append(element("h3",readOnlyManager?"收藏寫入（隔離測試）":"收藏寫入"),
         element("p","每把金鑰只限一個收藏資料夾，有效 24 小時。每次寫入都需要本人批准預覽。"));
       const form=element("form");
       const collection=element("select",null,{required:true,className:"form-input"});
@@ -144,6 +146,12 @@
       status.scrollIntoView?.({block:"nearest"});
     }
     async function load() {
+      if (!readOnlyManager) {
+        content.replaceChildren();
+        status.textContent="收藏金鑰只顯示一次，請勿貼到對話。每次寫入都要本人批准。";
+        await appendWriteControls();
+        return;
+      }
       const {trips,keys,events}=await call();
       if (!dialog.open) return;
       content.replaceChildren();

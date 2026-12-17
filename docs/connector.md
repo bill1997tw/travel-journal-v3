@@ -6,7 +6,7 @@
 2. 先確認組織、費用與使用者同意。使用獨立空白 Supabase 專案或無資料測試分支。不得複製正式使用者、票券、分享或金鑰。正式站使用的 Travel Bill Cloud Dev 名稱雖含 Dev 仍是正式資源。不要重啟其他不明用途專案。
 3. 在隔離庫先核對基建 repo 的完整 migration 基準、Auth 回跳和 RLS，再依序審核兩份本機 SQL。僅在隔離庫驗證，禁止直接對正式庫執行。由管理員另建限制登入 voyage_runtime (NOINHERIT、NOBYPASSRLS、無建庫建角色權限，僅授 voyage_connector)，不要用 postgres 或 service_role 連線。驗證 PUBLIC、anon、authenticated 都不能直接讀私有表或執行私有函式；voyage_projection 必須不是資料表擁有者且不可 BYPASSRLS。確認實際 pooler TLS 憑證、角色切換、Auth、RLS 及 advisors。沒有這些驗證不得稱為雲端通過。
 4. 僅在核准的 Preview 範圍設定 CONNECTOR_VERCEL_PROJECT_ID（比對系統 VERCEL_PROJECT_ID）、CONNECTOR_PROJECT_REF、CONNECTOR_PUBLISHABLE_KEY、CONNECTOR_PEPPER（獨立安全隨機值至少 32 bytes）、CONNECTOR_DB_URL（transaction pooler、voyage_runtime.<測試 ref>、port 6543、/postgres；密碼須 URL 編碼）。不要輸出或提交秘密。啟用 Vercel 系統變數 VERCEL_ENV、VERCEL_URL、VERCEL_PROJECT_ID。不能繼承 SUPABASE_URL、SUPABASE_SERVICE_ROLE_KEY、CRON_SECRET；分享補充、帳號刪除與遠端匯圖在此隔離環境不做線上驗收。禁止寫入正式環境變數。
-5. `npm run build:preview` 僅允許乾淨輸出目錄，會產生 dist 與公開 openapi.json，拒絕未設定、正式環境及已知正式資源。不能直接用未打包的原始靜態目錄做隔離測試。僅在確認選定專案後部署 Preview；不要使用 --prod。正式上線前另審核正式 build 與執行環境（現分支刻意拒絕 Production）。不要關閉正式保護。若 Muse 無法通過 Vercel 保護，先回報 BLOCKED，不把 bypass token 放網址。
+5. Vercel 使用 `npm run build:site`。Preview 僅允許乾淨輸出目錄，產生隔離靜態設定與 v1 OpenAPI，拒絕缺少 QA 設定或帶入正式 Connector 設定。不能用未打包的原始靜態目錄做隔離測試。v1 永遠只在 QA 提供；正式網站與 v2 開關另見 [release gates](connector-release-gate.md)。保留部署保護，不把 bypass token 放網址。
 6. 由擁有者以隔離帳號 A 登入 Preview，建立「Muse 釜山」、第 1 天「海雲臺」、旅伴小熊與小鹿、收藏「甜點」4 星與「舊收藏」未評分；另建不授權旅程。帳號 B 建私人旅程與收藏。不要將任一帳號密碼交給 Muse。只授權 A 的指定旅程與 A 的全部私人收藏，勿混入真實資料。
 
 ## Connector 設定

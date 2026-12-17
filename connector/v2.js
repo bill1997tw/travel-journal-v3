@@ -103,10 +103,10 @@ async function operation(q,key,ctx,method,path,query,body) {
     if(p.result)return p.commit_id===body.idempotencyKey?ok(p.result):conflict();
     if(!p.approved_at||!p.fresh)return conflict();
     const {mode,target,version,entries}=p.payload;
-    const [row]=await q("select voyage_private.v2_apply($1,$2,$3,$4,$5::jsonb) result",
+    const [row]=await q("select voyage_private.v2_apply($1,$2,$3,$4,$5::text::jsonb) result",
       [key.collection,mode,target??null,version??null,JSON.stringify(entries)]);
     if(!row.result)return conflict();
-    await q("update voyage_private.v2_previews set commit_id=$2,result=$3::jsonb,payload='{}' where id=$1",
+    await q("update voyage_private.v2_previews set commit_id=$2,result=$3::text::jsonb,payload='{}' where id=$1",
       [p.id,body.idempotencyKey,JSON.stringify(row.result)]);
     return ok(row.result);
   }
@@ -139,7 +139,8 @@ async function operation(q,key,ctx,method,path,query,body) {
   }else return missing();
   let duplicates=[];
   if(mode==="create"){
-    duplicates=(await q("select voyage_private.v2_duplicates($1,$2::jsonb) matches",[key.collection,JSON.stringify(entries)]))[0].matches;
+    // These parameters are already JSON text; bind as text before converting to jsonb.
+    duplicates=(await q("select voyage_private.v2_duplicates($1,$2::text::jsonb) matches",[key.collection,JSON.stringify(entries)]))[0].matches;
     const seenTitles=new Set(),seenUrls=new Set(),indexes=new Set(duplicates);
     entries.forEach((item,i)=>{const title=item.title.toLowerCase();
       if(seenTitles.has(title)||(item.source_url&&seenUrls.has(item.source_url)))indexes.add(i+1);
@@ -150,7 +151,7 @@ async function operation(q,key,ctx,method,path,query,body) {
   if(dedup)return ok({duplicates});
   const previewId=randomUUID(),payload=JSON.stringify({mode,target,version,entries,duplicates});
   const digest=ctx.hash("preview:"+previewId+":"+payload);
-  await q("insert into voyage_private.v2_previews(id,key_id,scope,payload,digest) values($1,$2,$3,$4::jsonb,$5)",
+  await q("insert into voyage_private.v2_previews(id,key_id,scope,payload,digest) values($1,$2,$3,$4::text::jsonb,$5)",
     [previewId,key.id,scope,payload,digest]);
   return ok({previewId,digest,duplicates});
 }

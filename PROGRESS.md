@@ -1,5 +1,24 @@
 # 悠遊小本本 Voyage Book｜工程交接
 
+## VB-20261216-01｜正式候選建置，待最終核准
+
+- 在原開發分支封存 BB 驗過的 JSONB／QA gateway 修正與正式建置。正式網站可建置，v2 預設關閉；正式 opt-in 使用獨立 Production 變數與 canonical host、專案／DB 綁定。正式 v1 不開放，QA gateway 繼續固定到隔離 Preview。管理中心不依賴正式 v1。
+- 三份遷移原文不改，隔離驗證先評分、再 v1 共用角色、再 v2；無正式 DB 查詢或套用。備份、權限清單、設定與上線 QA 見 [部署指引](docs/connector-release-gate.md)。
+- 老闆轉述 BB 遠端舊版本及重送衝突 409 PASS；未覆蓋其他待驗案例。保留正式備份演練、核對正式設定及遷移歷史、正式 v2 啟用全部待批准。本機提交後停止，不推送、不部署。額度未知。
+
+## VB-20261216-01｜BB 真實寫入 PASS，正式上線門檻
+
+- Notion 已確認 BB 以真實 QA 金鑰完成讀取、預覽、人工批准、提交、同冪等 ID 重送及讀回。此輪隔離全站 293/293；v2/Gateway 聚焦 11/11，補同帳號跨資料夾不可讀／改及目標不變；其餘五項負向亦有隔離證據。BB 遠端負向仍待驗，限流建議沿用隔離結果。
+- [部署包與驗收指引](docs/connector-release-gate.md) 記錄 migration、備份／還原、環境、權限、已知風險與 QA。現行配置只支援 QA Preview，正式可部署版本尚未產出；待核准後另做 production-safe build 與 scope review。未推送、未部署、不接觸正式庫；額度未知。
+
+## VB-20261216-01｜獨立 v2 QA gateway
+
+- 2026-12-17：老闆核准只在獨立 gateway 專案使用 Production target。第二次嘗試從隔離封包工作目錄顯式指定 gateway 設定，首個成功部署 dpl_x7Katkhqq1mjxSwLeitkGj36F2ER。公開 OpenAPI 200（6 項）；無效金鑰 GET／POST 401、管理 404、DELETE 405、private/no-store，QA 直連仍 302，v1 OpenAPI 200。精準新增 gateway Production → QA Preview OIDC 規則，v1 規則不變，無 bypass。BB 真實寫入待驗；本次未推送、未動正式站或任何資料庫。
+
+- 已完成 gateway、封裝腳本與 4 項測試，沿用 v2 合約及上游權限。僅轉送固定 QA Preview 的收藏操作；不轉送管理端點、Cookie、呼叫者 Authorization/OIDC，不跟隨轉址或快取。沒有資料庫憑證。
+- `npm.cmd test` 291/291。以既有 PGlite handler 串接驗證：唯讀禁止寫入、批准前 409、批准後提交、同一冪等值重送、撤銷後拒絕。封包契約測試通過。
+- BLOCKED：獨立 Vercel 專案尚不存在，Vercel 新專案首次部署使用 Production target，需明確核准僅獨立 QA gateway 的首次部署；未建立專案、未修改 Trusted Sources、未推 main、未部署、未動資料庫。BB 真實寫入未驗。額度未知。見 [QA 指引](docs/connector-v2.md)。
+
 ## 2026-12-17｜VB-20261216-01 Phase 2：收藏寫入 QA 交接
 
 - 沿用家用原工作樹（codex/voyage-ai-v1，起點 f4d5b3e），保留已驗證的手機流程及 QA 草稿。Phase 2 只允許固定隔離 Preview 明確啟用；v1 金鑰和入口不升權。

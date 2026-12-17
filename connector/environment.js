@@ -1,21 +1,46 @@
 "use strict";
-// Shared gate: refuse a production/unknown environment before serving HTML or opening a pool.
+// Distinct deployment settings: never use production inputs in a Preview or vice versa.
 const LIVE_REF="fpwxlljsgltzfoutxtyx";
+const LIVE_HOST="travel-journal-v3.vercel.app";
+const PROD_PREFIX="CONNECTOR_PROD_";
+const projectId=value=>/^prj_[a-zA-Z0-9]+$/.test(value||"");
+function validPool(dsn,ref) {
+  try {
+    const db=new URL(dsn);
+    return db.protocol==="postgresql:" && db.username==="voyage_runtime."+ref && !!db.password &&
+      /^[a-z0-9-]+\.pooler\.supabase\.com$/.test(db.hostname) &&
+      !db.search && !db.hash && db.pathname==="/postgres" && db.port==="6543";
+  } catch { return false; }
+}
+function productionSite(env) {
+  return env.VERCEL_ENV==="production" && projectId(env.VERCEL_PROJECT_ID) &&
+    env.VERCEL_PROJECT_PRODUCTION_URL===LIVE_HOST;
+}
+function production(env) {
+  if (!productionSite(env) || env.CONNECTOR_V2_PRODUCTION!=="enabled") return null;
+  if (Object.keys(env).some(k=>env[k] && (k.startsWith("CONNECTOR_") &&
+      !k.startsWith(PROD_PREFIX) && k!=="CONNECTOR_V2_PRODUCTION"))) return null;
+  const {CONNECTOR_PROD_PROJECT_ID:id,CONNECTOR_PROD_ORIGIN:origin,CONNECTOR_PROD_PROJECT_REF:ref,
+    CONNECTOR_PROD_DB_URL:dsn,CONNECTOR_PROD_PEPPER:pepper,CONNECTOR_PROD_PUBLISHABLE_KEY:publishable}=env;
+  if (id!==env.VERCEL_PROJECT_ID || origin!=="https://"+LIVE_HOST || ref!==LIVE_REF ||
+      !/^sb_publishable_[\w-]{12,}$/.test(publishable||"") || !(pepper?.length>=32) ||
+      !validPool(dsn,ref)) return null;
+  return {origin,ref,dsn,pepper,publishable,requiredHost:LIVE_HOST,v1Enabled:false,v2Enabled:true,productionMode:true};
+}
 function preview(env) {
   const {VERCEL_ENV, VERCEL_URL, VERCEL_PROJECT_ID, CONNECTOR_VERCEL_PROJECT_ID,
     CONNECTOR_PROJECT_REF:ref, CONNECTOR_DB_URL:dsn, CONNECTOR_PEPPER:pepper,
     CONNECTOR_PUBLISHABLE_KEY:publishable} = env;
-  if (VERCEL_ENV!=="preview" || !/^prj_[a-zA-Z0-9]+$/.test(VERCEL_PROJECT_ID) ||
+  if (VERCEL_ENV!=="preview" || !projectId(VERCEL_PROJECT_ID) ||
       VERCEL_PROJECT_ID!==CONNECTOR_VERCEL_PROJECT_ID ||
       !/^[a-z0-9-]+\.vercel\.app$/.test(VERCEL_URL) || VERCEL_URL==="travel-journal-v3.vercel.app" ||
       !/^[a-z]{20}$/.test(ref) || ref===LIVE_REF ||
       !/^sb_publishable_[\w-]{12,}$/.test(publishable) || !dsn || !(pepper?.length>=32) ||
-      env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_URL || env.CRON_SECRET) return null;
-  let db;
-  try {db=new URL(dsn)} catch {return null}
-  if (db.protocol!=="postgresql:" || db.username!=="voyage_runtime."+ref || !db.password ||
-      !/^[a-z0-9-]+\.pooler\.supabase\.com$/.test(db.hostname) ||
-      db.search || db.hash || db.pathname!=="/postgres" || db.port!=="6543") return null;
-  return {origin:"https://"+VERCEL_URL,ref,dsn,pepper,publishable};
+      env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_URL || env.CRON_SECRET ||
+      env.CONNECTOR_V2_PRODUCTION || Object.keys(env).some(k=>k.startsWith(PROD_PREFIX)&&env[k]) ||
+      !validPool(dsn,ref)) return null;
+  return {origin:"https://"+VERCEL_URL,ref,dsn,pepper,publishable,
+    v2Enabled:env.CONNECTOR_V2_QA==="enabled"&&ref==="agbetfwlvfqrkdkkvyoz"&&
+      VERCEL_PROJECT_ID==="prj_KuemqHfJVNmRCEhw55xQITxRMBeP"};
 }
-module.exports={preview,LIVE_REF};
+module.exports={preview,production,productionSite,LIVE_REF};

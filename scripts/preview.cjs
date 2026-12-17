@@ -1,7 +1,7 @@
 "use strict";
 const fs=require("node:fs");
 const path=require("node:path");
-const {preview,LIVE_REF}=require("../connector/environment");
+const {preview,production,productionSite,LIVE_REF}=require("../connector/environment");
 const {spec}=require("../connector/contract");
 const root=path.resolve(__dirname,"..");
 const assets=[
@@ -14,6 +14,11 @@ const assets=[
   "assets/kyoto_street.png","assets/paris_cafe.png","assets/swiss_alps.png"
 ];
 function build(env,out) {
+  if (productionSite(env)) {
+    if (env.CONNECTOR_V2_PRODUCTION==="enabled" && !production(env)) throw Error("Invalid production connector configuration");
+    const files=new Map([...assets,"supabase-config.js"].map(f=>[f,fs.readFileSync(path.join(root,f))]));
+    return write(files,out);
+  }
   const config=preview(env);
   if (!config) throw Error("Isolated preview required. No production defaults allowed.");
   const {ref,origin,publishable,pepper,dsn}=config;
@@ -29,6 +34,9 @@ function build(env,out) {
     if ([LIVE_REF,pepper,dsn,"SUPABASE_SERVICE_ROLE_KEY"].some(value=>bytes.includes(value)))
       throw Error("Forbidden data in preview");
   }
+  return write(files,out);
+}
+function write(files,out) {
   // Only a new, empty destination is safe. No stale files carried across builds.
   fs.mkdirSync(out);
   fs.mkdirSync(path.join(out,"assets"));

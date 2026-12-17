@@ -1,7 +1,7 @@
 {
   "cleanUrls": true,
   "git": { "deploymentEnabled": { "codex/voyage-ai-v1": false } },
-  "buildCommand": "npm run build:preview",
+  "buildCommand": "npm run build:site",
   "outputDirectory": "dist",
   "functions": { "api/connector.js": { "includeFiles": "connector/supabase-root.crt" } },
   "rewrites": [

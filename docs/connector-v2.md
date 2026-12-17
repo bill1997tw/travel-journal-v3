@@ -1,6 +1,12 @@
 # Collection Connector v2 — QA handoff
 
-Production is disabled. The existing public Muse gateway still exposes only the six v1 reads. Never send a v2 key there or loosen Preview Protection. Before live QA, verify the linked QA Vercel project, QA Supabase ref and dedicated connector role, review SQL against real QA policies, then apply the new migration only to that isolated database. Enable CONNECTOR_V2_QA only in the pinned QA Preview. If any gate fails, stop. The branch push does not deploy or run migrations.
+Production is disabled by default and must not be activated without release approval. See [production release gates](connector-release-gate.md) for separate settings and rollout. The existing public Muse gateway still exposes only the six v1 reads. Never send a v2 key there or loosen Preview Protection. Before live QA, verify the linked QA Vercel project, QA Supabase ref and dedicated connector role. Enable CONNECTOR_V2_QA only in the pinned QA Preview. Do not repoint either QA gateway at production. If any gate fails, stop.
+
+## Separate v2 QA gateway
+
+The gateway packages only its function and the shared v2 contract. Run `node scripts/pack-qa-v2-gateway.cjs NEW_STAGING_DIRECTORY`. Verify that the staging directory contains no website files, Git metadata, project linkage or credentials. Link only to the dedicated gateway project; never to the website or the v1 gateway. Configure Vercel Trusted Sources on the existing QA website project for only this gateway's project identity and its designated environment → QA Preview. Do not share a static bypass credential. The gateway pins a single QA Preview deployment, forwards only the application key and the gateway's server-side OIDC, and has no database credentials.
+
+Verified [public OpenAPI](https://voyage-book-muse-v2-gateway.vercel.app/openapi.json) and [API base](https://voyage-book-muse-v2-gateway.vercel.app/api/v2): deployment dpl_x7Katkhqq1mjxSwLeitkGj36F2ER. Run the deployment command from the isolated staging directory and explicitly select its vercel.json; otherwise the CLI may pick up the application config. Only the independent QA gateway uses the approved Production target. Keep the protected QA URL for browser-only approval and key management.
 
 ## BB smoke test on a separately approved QA deployment
 

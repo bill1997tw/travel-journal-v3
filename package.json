@@ -5,7 +5,8 @@
     "test": "node --test test/*.test.js",
     "test:browser": "node scripts/connector-browser.cjs",
     "test:mobile": "node scripts/test-mobile-layout.cjs",
-    "build:preview": "node scripts/preview.cjs"
+    "build:preview": "node scripts/preview.cjs",
+    "build:site": "node scripts/preview.cjs"
   },
   "dependencies": {
     "postgres": "4.3.0"
