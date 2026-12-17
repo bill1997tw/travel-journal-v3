@@ -1,9 +1,12 @@
 {
   "cleanUrls": true,
+  "git": { "deploymentEnabled": { "codex/voyage-ai-v1": false } },
   "buildCommand": "npm run build:preview",
   "outputDirectory": "dist",
+  "functions": { "api/connector.js": { "includeFiles": "connector/supabase-root.crt" } },
   "rewrites": [
-    { "source": "/api/v1/:path*", "destination": "/api/connector?__route=:path*" }
+    { "source": "/api/v1/:path*", "destination": "/api/connector?__route=:path*" },
+    { "source": "/api/v2/:path*", "destination": "/api/connector?__route=v2/:path*" }
   ],
   "crons": [
     {

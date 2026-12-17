@@ -40,11 +40,11 @@
       dialog.remove();
       active=null;
     };
-    async function call(body) {
+    async function call(body,endpoint=path) {
       const {data:{session}}=await client.auth.getSession();
       if (!session || (userId && userId!==session.user.id) || !dialog.open) throw Error("請重新登入。");
       userId=session.user.id;
-      const response=await fetch(path,{
+      const response=await fetch(endpoint,{
         method:body?"POST":"GET",cache:"no-store",redirect:"error",
         headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},
         body:body?JSON.stringify(body):undefined
@@ -53,6 +53,91 @@
         429:"操作頻繁，請稍候再試。",503:"此環境尚未啟用 AI 連線，或服務暫時無法使用。"
       })[response.status]||"無法完成操作，請重新開啟確認。");
       return response.json();
+    }
+    async function appendWriteControls() {
+      const endpoint="/api/v2/management";
+      const {keys}=await call(undefined,endpoint);
+      const {data:collections,error}=await client.from("favorite_collections")
+        .select("id,name").eq("user_id",userId).order("name");
+      if (!dialog.open || error) return;
+      const section=element("section");
+      section.append(element("h3","收藏寫入（隔離測試）"),
+        element("p","每把金鑰只限一個收藏資料夾，有效 24 小時。每次寫入都需要本人批准預覽。"));
+      const form=element("form");
+      const collection=element("select",null,{required:true,className:"form-input"});
+      collection.append(element("option","請選擇收藏資料夾",{value:""}));
+      for (const c of collections||[]) collection.append(element("option",c.name+" · "+c.id.slice(0,8),{value:c.id}));
+      const folder=element("label","授權資料夾");
+      folder.append(collection);
+      form.append(folder);
+      const checks=[["favorites:read","讀取收藏"],["favorites:write","提出收藏新增／編輯"],["rating:write","提出變更個人評分"]].map(([scope,label])=>{
+        const wrap=element("label",label), box=element("input",null,{type:"checkbox",value:scope});
+        wrap.append(box);form.append(wrap);return box;
+      });
+      const create=element("button","建立 24 小時收藏金鑰",{className:"btn btn-primary"});
+      form.append(create);
+      section.append(form);
+      form.onsubmit=async e=>{
+        e.preventDefault();
+        const scopes=checks.filter(box=>box.checked).map(box=>box.value);
+        if(!scopes.length)return failed(Error("請先選擇權限。"));
+        if(!window.confirm("確定授權這個收藏資料夾？金鑰只會顯示一次。"))return;
+        create.disabled=true;
+        try {
+          const {key}=await call({action:"create",collection:collection.value,scopes},endpoint);
+          if (!dialog.open) return;
+          const secret=element("textarea",null,{value:key,readOnly:true,rows:4,className:"form-input"});
+          secret.setAttribute("aria-label","一次性顯示收藏金鑰");
+          const done=element("button","已安全保存，隱藏金鑰",{className:"btn btn-primary"});
+          done.onclick=()=>{secret.value="";section.replaceChildren();load().catch(failed)};
+          section.replaceChildren(secret,done);
+          secret.select();
+        }catch(e){failed(e);create.disabled=false}
+      };
+      for(const k of keys){
+        const row=element("p","金鑰 "+k.id.slice(0,8)+" · "+k.scopes.join("、")+" · "+date(k.expires_at));
+        if(k.revoked_at)row.append(" · 已撤銷");
+        else if(Date.parse(k.expires_at)>Date.now()){
+          const revoke=element("button","撤銷收藏金鑰",{className:"btn btn-secondary"});
+          revoke.onclick=async()=>{
+            if(!window.confirm("確定撤銷這把收藏金鑰？"))return;
+            revoke.disabled=true;
+            try{await call({action:"revoke",id:k.id},endpoint);await load()}catch(e){failed(e);revoke.disabled=false}
+          };
+          row.append(revoke);
+        }
+        section.append(row);
+      }
+      const review=element("form");
+      const reviewLabel=element("label","助理提供的預覽編號");
+      const preview=element("input",null,{className:"form-input",required:true,maxLength:36});
+      reviewLabel.append(preview);
+      const reviewButton=element("button","查看待審核內容",{className:"btn btn-secondary"});
+      const result=element("div");
+      review.append(reviewLabel,reviewButton,result);
+      review.onsubmit=async e=>{
+        e.preventDefault();
+        reviewButton.disabled=true;result.replaceChildren();
+        try{
+          const proposed=await call({action:"review",previewId:preview.value.trim()},endpoint);
+          if(!dialog.open)return;
+          const title=collections?.find(c=>c.id===proposed.collection)?.name||proposed.collection;
+          const approve=element("button","批准這份預覽",{type:"button",className:"btn btn-primary"});
+          const detail=element("pre",JSON.stringify(proposed.preview,null,2));
+          detail.style.whiteSpace="pre-wrap";detail.style.overflowWrap="anywhere";
+          approve.onclick=async()=>{
+            if(!window.confirm("只批准畫面顯示的內容。確定要允許助理提交？"))return;
+            approve.disabled=true;
+            try{
+              await call({action:"approve",previewId:proposed.id,digest:proposed.digest},endpoint);
+              result.replaceChildren(element("p","已批准。請通知助理提交這份預覽。"));
+            }catch(e){failed(e);approve.disabled=false}
+          };
+          result.append(element("p","收藏資料夾："+title),detail,approve);
+        }catch(e){failed(e)}finally{reviewButton.disabled=false}
+      };
+      section.append(review);
+      content.append(section);
     }
     function failed(err) {
       status.textContent=err.message;
@@ -121,6 +206,8 @@
       content.append(element("h3","最近操作"));
       for (const e of events) content.append(element("p",[date(e.at),e.key_id?.slice(0,8)||"本人",
         e.operation,e.target?.slice(0,8),e.status].filter(Boolean).join(" · ")));
+      // v2 is independently gated; unavailable test controls never block the v1 manager.
+      appendWriteControls().catch(()=>{});
     }
     load().catch(failed);
   }

@@ -1,6 +1,102 @@
 /* Mobile Safari input and keyboard viewport hardening.
    This file is intentionally loaded after every feature stylesheet. */
 @media (max-width: 768px) {
+  .mobile-dock-btn[aria-disabled="true"] {
+    opacity: 0.55;
+  }
+
+  body {
+    --voyage-dock-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    --voyage-dock-clearance: calc(var(--voyage-dock-height, 4.25rem) + var(--voyage-dock-bottom) + 1rem);
+  }
+
+  body[data-current-view] main,
+  body.mobile-workspace-mode main {
+    padding-bottom: var(--voyage-dock-clearance);
+  }
+
+  .mobile-floating-dock {
+    bottom: var(--voyage-dock-bottom) !important;
+  }
+
+  body.mobile-workspace-mode .mobile-back-to-top {
+    bottom: var(--voyage-dock-clearance);
+  }
+}
+
+@media (max-width: 430px) {
+  :is(.trips-grid, .budget-grid, .vouchers-grid, .guides-media-grid, .guides-notes-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chart-card {
+    min-width: 0;
+    padding-inline: 1rem;
+  }
+
+  .chart-card :is(svg, .chart-container-svg) {
+    max-width: 100%;
+  }
+
+  body:not(.mobile-workspace-mode) header nav {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  body[data-current-view="trips"]:not(.mobile-workspace-mode) #trips-add-btn {
+    position: static;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    padding: 0.7rem 1rem;
+    font-size: 0.9rem;
+  }
+
+  body[data-current-view="trips"]:not(.mobile-workspace-mode) #trips-add-btn > span {
+    font-size: inherit;
+  }
+
+  #trips-import-btn {
+    margin-top: 0.35rem;
+    max-width: 100%;
+  }
+
+  .modal-overlay .modal-content,
+  .account-cloud-overlay .account-cloud-modal {
+    min-width: 0;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+  }
+
+  .modal-content :is(.form-grid, .memory-moment-form-grid, .expense-amount-fields) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  /* Desktop spans must not create implicit columns in the single-track grid. */
+  .modal-content :is(.form-grid, .memory-moment-form-grid, .expense-amount-fields) > * {
+    grid-column: 1 / -1 !important;
+  }
+
+  .modal-content :is(.form-grid, .memory-moment-form-grid, .expense-amount-fields) > *,
+  .modal-content form :is(input, select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .modal-content .expense-amount-fields > * {
+    width: 100% !important;
+  }
+
+  .modal-content :is(.favorite-modal-actions, [style*="justify-content:flex-end"], [style*="justify-content: flex-end"]) {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 768px) {
   html body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
   html body textarea,
   html body select {

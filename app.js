@@ -466,6 +466,9 @@ function setActiveNav(viewName) {
 function syncAppShellState(viewName) {
   document.body.dataset.currentView = viewName;
   document.body.classList.toggle("mobile-workspace-mode", viewName === "workspace" && isMobileViewport());
+  document.querySelectorAll('.mobile-dock-btn:not([data-target="rate"])').forEach(button => {
+    button.setAttribute("aria-disabled", String(!activeTripId));
+  });
 }
 
 function rememberLastMobileTrip(tripId) {
@@ -1025,6 +1028,13 @@ function setupEventListeners() {
   // 主題切換
   document.getElementById("theme-toggle-btn").addEventListener("click", toggleTheme);
   window.addEventListener("resize", refreshResponsiveShell);
+  const mobileDock = document.querySelector(".mobile-floating-dock");
+  if (mobileDock && typeof ResizeObserver === "function") {
+    new ResizeObserver(() => {
+      const height = mobileDock.getBoundingClientRect().height;
+      if (height > 0) document.body.style.setProperty("--voyage-dock-height", `${Math.ceil(height)}px`);
+    }).observe(mobileDock);
+  }
   window.addEventListener("scroll", updateMobileBackToTopVisibility, { passive: true });
 
   // 客製化標題 Logo 與招呼語編輯
@@ -1040,6 +1050,13 @@ function setupEventListeners() {
   document.getElementById("global-add-trip-btn").addEventListener("click", () => openTripEditorModal());
   document.getElementById("dashboard-favorites-open")?.addEventListener("click", () => switchView("favorites"));
   document.getElementById("dashboard-empty-add-trip").addEventListener("click", () => openTripEditorModal());
+  const startTripImport = () => {
+    openTripEditorModal();
+    document.getElementById("trip-editor-modal").dataset.openImporter = "true";
+    document.getElementById("trip-modal-title").textContent = "先建立旅程，再匯入行程 JSON";
+  };
+  document.getElementById("dashboard-empty-import-trip").addEventListener("click", startTripImport);
+  document.getElementById("trips-import-btn").addEventListener("click", startTripImport);
   document.getElementById("trips-add-btn").addEventListener("click", () => openTripEditorModal());
   document.getElementById("trip-modal-close").addEventListener("click", closeTripEditorModal);
   document.getElementById("trip-modal-cancel").addEventListener("click", closeTripEditorModal);
@@ -1178,12 +1195,28 @@ function setupEventListeners() {
 
   // 智慧行程匯入 (importer)
   document.getElementById("iti-import-btn").addEventListener("click", () => {
+    if (!canEditActiveTrip()) {
+      showToast("這趟旅程是唯讀，無法匯入行程。", "info");
+      return;
+    }
     document.getElementById("importer-json-textarea").value = "";
     document.getElementById("itinerary-importer-modal").classList.add("active");
   });
   document.getElementById("importer-modal-close").addEventListener("click", () => document.getElementById("itinerary-importer-modal").classList.remove("active"));
   document.getElementById("importer-modal-cancel").addEventListener("click", () => document.getElementById("itinerary-importer-modal").classList.remove("active"));
   document.getElementById("importer-modal-submit").addEventListener("click", handleItineraryImport);
+  document.getElementById("importer-template-btn").addEventListener("click", () => {
+    const field = document.getElementById("importer-json-textarea");
+    if (field.value.trim()) {
+      showToast("請先清空輸入框，再填入範本。", "info");
+      return;
+    }
+    field.value = JSON.stringify({
+      title: "我的旅程",
+      days: [{ dayNum: 1, theme: "第一天", items: [{ time: "09:00", title: "範例景點", type: "sight" }] }]
+    }, null, 2);
+    field.focus();
+  });
 
   // Google Maps 路線匯入
   document.getElementById("ws-route-import-btn").addEventListener("click", openRouteImportModal);
@@ -3683,6 +3716,7 @@ function handleAddToScheduleSubmit(e) {
 
 // 智慧匯入行程邏輯
 function handleItineraryImport() {
+  if (!canEditActiveTrip()) return;
   const jsonText = document.getElementById("importer-json-textarea").value.trim();
   if (!jsonText) {
     showToast("請填寫 JSON 資料！", "error");
@@ -4721,7 +4755,13 @@ function openExpenseModal(itemId = null) {
 }
 
 function closeExpenseModal() {
-  document.getElementById("expense-modal").classList.remove("active");
+  const modal = document.getElementById("expense-modal");
+  const returnToRate = modal.dataset.returnToRate === "true";
+  delete modal.dataset.returnToRate;
+  modal.classList.remove("active");
+  if (returnToRate) {
+    document.getElementById("exchange-rate-modal").style.display = "flex";
+  }
 }
 
 function handleExpenseSubmit(e) {
@@ -4818,6 +4858,7 @@ function handleExpenseSubmit(e) {
   }
 
   persistTrips();
+  delete document.getElementById("expense-modal").dataset.returnToRate;
   closeExpenseModal();
   renderWorkspaceBudget();
   renderBudgetCharts();
@@ -6416,6 +6457,7 @@ function renderTripMemberInputs(count, existingNames = []) {
 
 function openTripEditorModal(tripId = null) {
   const modal = document.getElementById("trip-editor-modal");
+  delete modal.dataset.openImporter;
   const form = document.getElementById("trip-form");
   const title = document.getElementById("trip-modal-title");
   
@@ -6468,13 +6510,16 @@ function openTripEditorModal(tripId = null) {
 }
 
 function closeTripEditorModal() {
-  document.getElementById("trip-editor-modal").classList.remove("active");
+  const modal = document.getElementById("trip-editor-modal");
+  delete modal.dataset.openImporter;
+  modal.classList.remove("active");
 }
 
 function handleTripSubmit(e) {
   e.preventDefault();
 
   const id = document.getElementById("trip-form-id").value;
+  const openImporter = !id && document.getElementById("trip-editor-modal").dataset.openImporter === "true";
   const title = document.getElementById("t-title").value.trim();
   const location = document.getElementById("t-location").value.trim();
   const date = document.getElementById("t-date").value;
@@ -6556,6 +6601,7 @@ function handleTripSubmit(e) {
       }
     };
     trips.unshift(newTrip);
+    if (openImporter) activeTripId = newTrip.id;
     showToast("成功建立新旅程！立即開啟小本本規劃吧！", "success");
   }
 
@@ -6567,6 +6613,7 @@ function handleTripSubmit(e) {
   // 如果是在編輯現有旅程，同時重新整理 workspace
   if (activeTripId) {
     enterWorkspace(activeTripId);
+    if (openImporter) document.getElementById("iti-import-btn").click();
   }
 }
 
@@ -8825,8 +8872,17 @@ window.calculateExchangeRateResult = function() {
 };
 
 window.applySpecificExchangeToExpenseModal = function(amount, currency) {
+  if (!activeTripId || !trips.some(trip => trip.id === activeTripId)) {
+    showToast("請先選擇或建立旅程，再記帳。", "info");
+    return;
+  }
+  if (!canEditActiveTrip()) {
+    showToast("這趟旅程是唯讀，無法記帳。", "info");
+    return;
+  }
   toggleExchangeRateModal();
   openExpenseModal();
+  document.getElementById("expense-modal").dataset.returnToRate = "true";
   
   const currSelect = document.getElementById("exp-currency");
   const amountInput = document.getElementById("exp-price");
@@ -8873,6 +8929,10 @@ window.onExpenseCurrencyOrAmountChange = function() {
 
 // 📱 手機端懸浮快捷工具膠囊切換
 window.switchMobileTab = function(target) {
+  if (!activeTripId || !trips.some(trip => trip.id === activeTripId)) {
+    showToast("請先選擇或建立旅程，再使用旅程工具。", "info");
+    return;
+  }
   document.querySelectorAll(".mobile-dock-btn").forEach(item => {
     item.classList.toggle("active", item.getAttribute("data-target") === target);
   });
@@ -8903,6 +8963,10 @@ window.switchMobileTab = function(target) {
 // ⌨️ 電腦端全域快捷鍵：按 Esc 鍵一秒關閉所有開起的 Modal 彈窗
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
+    if (document.querySelector('#expense-modal.active[data-return-to-rate="true"]')) {
+      closeExpenseModal();
+      return;
+    }
     document.querySelectorAll(".modal-overlay.active, .modal-overlay[style*='display: flex']").forEach(modal => {
       modal.classList.remove("active");
       if (modal.id === "exchange-rate-modal") modal.style.display = "none";

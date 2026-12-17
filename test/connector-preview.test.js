@@ -23,8 +23,14 @@ const env={
   CONNECTOR_PEPPER:"NOT_A_SECRET".repeat(4),
   CONNECTOR_DB_URL:"postgresql://voyage_runtime."+ref+":fixture@aws-0-fixture.pooler.supabase.com:6543/postgres"
 };
-test("valid preview initializes the installed Postgres driver without connecting",()=>{
-  const config=require("../api/connector").configuration(env);
+test("pool uses the official Supabase root; never package it as a private key",()=>{
+  const {X509Certificate}=require("node:crypto");
+  const ca=new X509Certificate(fs.readFileSync(path.resolve(__dirname,"../connector/supabase-root.crt")));
+  assert.ok(ca.ca && ca.verify(ca.publicKey));
+  assert.equal(ca.fingerprint256,"80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA");
+});
+test("valid preview initializes the installed Postgres driver without connecting",async()=>{
+  const config=await require("../api/connector").configuration(env);
   assert.equal(typeof config.transaction,"function");
   assert.equal(config.origin,"https://"+env.VERCEL_URL);
 });

@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="cloud-sync.css?v=v40">
   <link rel="stylesheet" href="app-entry.css?v=v35">
   <link rel="stylesheet" href="assistant.css?v=v1">
-  <link rel="stylesheet" href="mobile-viewport.css?v=v4">
+  <link rel="stylesheet" href="mobile-viewport.css?v=v6">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/app-icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/app-icon.svg">
@@ -202,6 +202,7 @@
           <h2>建立您的第一趟旅程</h2>
           <p>從空白小本本開始安排日期、旅伴、行程與共同帳本。</p>
           <button type="button" class="btn btn-primary" id="dashboard-empty-add-trip">＋ 新建旅程</button>
+          <button type="button" class="btn btn-secondary" id="dashboard-empty-import-trip">匯入行程 JSON</button>
         </div>
 
         <section class="dashboard-cloud-trips glass" id="dashboard-cloud-trips" hidden>
@@ -332,6 +333,7 @@
             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
             規劃新旅程
           </button>
+          <button type="button" class="btn btn-secondary" id="trips-import-btn">匯入行程 JSON</button>
         </div>
 
         <!-- 旅程網格清單 -->
@@ -1750,7 +1752,7 @@
                 <option value="HKD">港幣 HKD 🇭🇰</option>
                 <option value="GBP">英鎊 GBP 🇬🇧</option>
               </select>
-              <input type="number" class="form-input" id="exp-price" min="0" placeholder="金額，例如：5400" required oninput="onExpenseCurrencyOrAmountChange()" style="flex: 1;">
+              <input type="number" inputmode="decimal" step="any" class="form-input" id="exp-price" min="0" placeholder="金額，例如：5400" required oninput="onExpenseCurrencyOrAmountChange()" style="flex: 1;">
             </div>
             <div id="exp-price-calc-hint" style="font-size: 0.78rem; color: var(--accent-color); margin-top: 0.35rem; display: none; font-weight: 600; background: var(--accent-light); padding: 0.3rem 0.6rem; border-radius: 6px;"></div>
           </div>
@@ -1798,7 +1800,7 @@
           </div>
           <div class="form-group">
             <label for="adv-amount">代墊的總金額 *</label>
-            <input type="number" class="form-input" id="adv-amount" min="0" placeholder="這筆項目的總花費，例如：5400" required>
+            <input type="number" inputmode="decimal" step="any" class="form-input" id="adv-amount" min="0" placeholder="這筆項目的總花費，例如：5400" required>
           </div>
           <div class="form-group">
             <label for="adv-travelers">此行平分的人數 *</label>
@@ -1854,6 +1856,7 @@
       <div class="importer-tips-box" style="margin-bottom:1rem; padding:0.75rem; border-radius:8px; border-left:4px solid var(--accent-color); background:var(--badge-bg); font-size:0.85rem;">
         <strong>💡 匯入格式指南</strong><br>
         您可以將 Gemini 助理生成的完整旅程 JSON 格式貼入下方輸入框。系統會自動解析並適配成詳細日程與備案景點餐廳卡片。
+        <button type="button" class="btn btn-secondary" id="importer-template-btn">填入 JSON 範本</button>
       </div>
       <div class="form-group">
         <label for="importer-json-textarea">貼上 JSON 字串：</label>
@@ -2319,7 +2322,7 @@
         </div>
         <div>
           <label class="exchange-label">輸入金額</label>
-          <input type="number" id="modal-rate-amount-input" class="exchange-number-input" value="1000" min="0" step="any" placeholder="0" oninput="calculateExchangeRateResult()">
+          <input type="number" inputmode="decimal" id="modal-rate-amount-input" class="exchange-number-input" value="1000" min="0" step="any" placeholder="0" oninput="calculateExchangeRateResult()">
         </div>
       </div>
 
@@ -2492,14 +2495,14 @@
   <script src="mobile-viewport.js?v=v4"></script>
   <script src="trip-identity.js?v=v1"></script>
   <script src="local-account-vault.js?v=v1"></script>
-  <script src="cloud-sync.js?v=v41"></script>
+  <script src="cloud-sync.js?v=v44"></script>
   <script src="tag-chips.js?v=v1"></script>
   <script src="itinerary-time.js?v=v1"></script>
   <script type="module" src="account-cloud-share.js?v=v16"></script>
   <script src="exchange-rate.js?v=v1"></script>
   <script src="media-uploader.js?v=v3"></script>
-  <script src="app.js?v=v52"></script>
+  <script src="app.js?v=v54"></script>
   <script src="account-favorites.js?v=v10"></script>
-  <script src="assistant.js?v=v1"></script>
+  <script src="assistant.js?v=v2"></script>
 </body>
 </html>

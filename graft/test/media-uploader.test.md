@@ -1,0 +1,15 @@
+# test/media-uploader.test.js
+
+- imageBlob · function · L9-L16 — function imageBlob(type = "image/png")
+- eventTarget · function · L18-L29 — function eventTarget()
+- add · method · L23-L23 — add()
+- remove · method · L23-L23 — remove()
+- hasAttribute · method · L24-L24 — hasAttribute()
+- querySelector · method · L25-L25 — querySelector()
+- addEventListener · method · L26-L26 — addEventListener(name, handler)
+- removeEventListener · method · L27-L27 — removeEventListener(name)
+- preventDefault · method · L72-L72 — preventDefault()
+- preventDefault · method · L83-L83 — preventDefault()
+- download · method · L157-L160 — async download(path)
+- upload · method · L161-L164 — async upload(path, blob, options)
+- remove · method · L165-L165 — async remove()

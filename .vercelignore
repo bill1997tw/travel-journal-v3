@@ -2,8 +2,12 @@
 supabase/
 test/
 docs/
+PROGRESS.md
+graft/
+qa-gateway/
 scripts/isolated-fixture.cjs
 scripts/connector-browser.cjs
+scripts/test-mobile-layout.cjs
 local-server.js
 *.log
 dist/

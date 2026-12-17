@@ -1,19 +1,34 @@
 "use strict";
-const { default: postgres } = require("postgres");
 const { createHandler } = require("../connector/handler");
 
-function configuration(env) {
+async function configuration(env) {
   const settings=require("../connector/environment").preview(env);
   if (!settings) return {origin:"https://disabled.invalid"};
   const {origin,ref,dsn,pepper,publishable}=settings;
+  const {default:postgres}=await import("postgres");
+  const ca=require("node:fs").readFileSync(require("node:path").join(__dirname,"../connector/supabase-root.crt"),"utf8");
   const sql=postgres(dsn,{prepare:false,max:2,connect_timeout:5,idle_timeout:15,
-    ssl:{rejectUnauthorized:true},onnotice:()=>{}});
+    ssl:{ca,rejectUnauthorized:true},onnotice:()=>{}});
   return {
     origin,pepper,
-    transaction:fn=>sql.begin(async tx=>{
-      await tx.unsafe("set local role voyage_connector");
-      return fn(async (statement,params=[])=>tx.unsafe(statement,params));
-    }),
+    v2Enabled:env.CONNECTOR_V2_QA==="enabled"&&ref==="agbetfwlvfqrkdkkvyoz"&&
+      env.VERCEL_PROJECT_ID==="prj_KuemqHfJVNmRCEhw55xQITxRMBeP",
+    async transaction(fn) {
+      let stage="connect";
+      try {
+        return await sql.begin(async tx=>{
+          stage="role";
+          await tx.unsafe("set local role voyage_connector");
+          stage="query";
+          return fn(async (statement,params=[])=>tx.unsafe(statement,params));
+        });
+      } catch (err) {
+        // Never log database error text, parameters, credentials or request data.
+        const code=/^[A-Z0-9_]{4,48}$/.test(err?.code) ? err.code : "UNKNOWN";
+        console.error("connector_db",stage,code);
+        throw err;
+      }
+    },
     verify:async authorization=>{
       const response=await fetch("https://"+ref+".supabase.co/auth/v1/user",{
         headers:{apikey:publishable,authorization},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(5000)
@@ -27,8 +42,8 @@ function configuration(env) {
 let handler;
 module.exports = async (req,res)=>{
   try {
-    handler ??= createHandler(configuration(process.env));
-    await handler(req,res);
+    handler ??= configuration(process.env).then(createHandler);
+    await (await handler)(req,res);
   } catch {
     res.setHeader("Cache-Control","private, no-store");
     res.statusCode=503;

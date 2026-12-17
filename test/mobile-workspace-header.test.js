@@ -35,10 +35,10 @@ test("mobile management actions reuse existing desktop behavior and owner permis
 
 test("mobile shell cache versions are bumped for the compact workspace UI", () => {
   assert.match(html, /index\.css\?v=v52/);
-  assert.match(html, /app\.js\?v=v52/);
-  assert.match(worker, /voyage-book-shell-v97/);
+  assert.match(html, /app\.js\?v=v54/);
+  assert.match(worker, /voyage-book-shell-v100/);
   assert.match(worker, /index\.css\?v=v52/);
-  assert.match(worker, /app\.js\?v=v52/);
+  assert.match(worker, /app\.js\?v=v54/);
 });
 
 test("mobile workspace offers a contextual back-to-top control", () => {

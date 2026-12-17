@@ -1,0 +1,17 @@
+# account-cloud-queue.js
+
+- isObject · function · L17-L19 — function isObject(value)
+- clone · function · L21-L23 — function clone(value)
+- normalizeQueueRecord · function · L25-L52 — function normalizeQueueRecord(input, existing = null, now = new Date())
+- classifySaveError · function · L54-L68 — function classifySaveError(error)
+- isOfflineMode · function · L70-L77 — function isOfflineMode(environment = {})
+- resolveQueuedBaseRevision · function · L79-L88 — function resolveQueuedBaseRevision(baseRevision, environment = {})
+- shouldAutoConfirmDiscard · function · L90-L96 — function shouldAutoConfirmDiscard(environment = {})
+- isRealtimeTestMode · function · L98-L104 — function isRealtimeTestMode(environment = {})
+- openDatabase · function · L106-L124 — function openDatabase(indexedDb = globalThis.indexedDB)
+- runRequest · function · L126-L150 — function runRequest(mode, operation)
+- putDraft · function · L152-L157 — async function putDraft(input, now = new Date())
+- getDraft · function · L159-L163 — async function getDraft(tripId)
+- listDrafts · function · L165-L170 — async function listDrafts()
+- updateDraftStatus · function · L172-L184 — async function updateDraftStatus(tripId, status, details = {}, now = new Date())
+- deleteDraft · function · L186-L190 — async function deleteDraft(tripId)

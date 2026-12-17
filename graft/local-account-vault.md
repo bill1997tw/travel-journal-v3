@@ -1,0 +1,15 @@
+# local-account-vault.js
+
+- requireStorage · function · L28-L38 — function requireStorage(storage)
+- accountScope · function · L40-L46 — function accountScope(userId)
+- normalizeScope · function · L48-L54 — function normalizeScope(scope)
+- isManagedKey · function · L56-L59 — function isManagedKey(key)
+- listManagedKeys · function · L61-L69 — function listManagedKeys(storage)
+- capture · function · L71-L78 — function capture(storage)
+- validateSnapshot · function · L80-L92 — function validateSnapshot(snapshot)
+- clearManaged · function · L94-L98 — function clearManaged(storage)
+- restore · function · L100-L106 — function restore(storage, snapshot)
+- vaultKey · function · L108-L110 — function vaultKey(scope)
+- readVault · function · L112-L117 — function readVault(storage, scope)
+- writeVault · function · L119-L123 — function writeVault(storage, scope, snapshot)
+- switchScope · function · L125-L169 — function switchScope(storage, requestedScope)

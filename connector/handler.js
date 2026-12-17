@@ -1,6 +1,7 @@
 "use strict";
 const { randomUUID, randomBytes, createHmac, timingSafeEqual } = require("node:crypto");
 const {routes,scopes,spec} = require("./contract");
+const {v2} = require("./v2");
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const validId = x => typeof x==="string" && uuid.test(x);
 const error = (status,code) => ({status,body:{error:code}});
@@ -82,7 +83,7 @@ async function read(q,ctx,route,query,key) {
   return ok({[field]:row.data??[]});
 }
 
-function createHandler({transaction,verify,pepper,origin}) {
+function createHandler({transaction,verify,pepper,origin,v2Enabled=false}) {
   return async function handle(req,res) {
     const requestId=randomUUID();
     res.setHeader("Cache-Control","private, no-store, max-age=0");
@@ -98,16 +99,33 @@ function createHandler({transaction,verify,pepper,origin}) {
       const {headers,method}=req;
       if (!req.socket?.encrypted && headers["x-forwarded-proto"]!=="https") return send(error(403,"HTTPS_REQUIRED"));
       const url = new URL(req.url,origin);
-      // Some runtimes pass the internal rewrite target instead of the public path.
-      if (url.pathname==="/api/connector" && url.searchParams.getAll("__route").length===1) {
-        const suffix=url.searchParams.get("__route");
-        if (!/^[a-z0-9./-]+$/.test(suffix) || suffix.includes("..")) return send(missing());
-        url.pathname="/api/v1/"+suffix;
+      // Vercel can preserve the public path while appending the rewrite query.
+      // Never let a query choose a different public route.
+      const rewrites=url.searchParams.getAll("__route");
+      if (rewrites.length) {
+        const [suffix]=rewrites;
+        const validSuffix=/^[a-z0-9./-]+$/.test(suffix)||suffix==="v2/favorites/duplicates:check";
+        if (rewrites.length!==1 || !validSuffix || suffix.includes("..")) return send(missing());
+        const version=suffix.startsWith("v2/")?"v2":"v1";
+        const expected="/api/"+version+"/"+(version==="v2"?suffix.slice(3):suffix);
+        if (url.pathname==="/api/connector") url.pathname=expected;
+        else if (url.pathname!==expected) return send(missing());
         url.searchParams.delete("__route");
       }
-      if (url.origin!==origin || !url.pathname.startsWith("/api/v1/")) return send(missing());
+      if (url.origin!==origin || !/^\/api\/v[12]\//.test(url.pathname)) return send(missing());
       const path=url.pathname.slice(7);
+      // The deployed :path* rewrite also injects "path" into the original URL.
+      const captures=url.searchParams.getAll("path");
+      if (captures.length) {
+        if (captures.length!==1 || captures[0]!==path.slice(1)) return send(invalid());
+        url.searchParams.delete("path");
+      }
       if (!transaction || !pepper || pepper.length<32) return send(error(503,"DISABLED"));
+      if(url.pathname.startsWith("/api/v2/")) {
+        if(!v2Enabled)return send(error(503,"DISABLED"));
+        if(path==="/openapi.json"&&method==="GET"&&!url.search)return send(ok(require("./v2-contract").v2Spec(origin)));
+        return send(await v2({transaction,verify,origin,take,hash:str=>digest(pepper,str),req,path,query:url.searchParams}));
+      }
       if (path==="/openapi.json" && method==="GET" && !url.search) return send(ok(spec(origin)));
       const management=path==="/management";
       const segment=path.split("/")[2];

@@ -1,0 +1,16 @@
+# api/account-permanent-deletion.js
+
+- sendJson · function · L8-L15 — function sendJson(res, statusCode, payload, extraHeaders = {})
+- readHeader · function · L17-L20 — function readHeader(req, name)
+- getBearerToken · function · L22-L26 — function getBearerToken(req)
+- isSameOriginRequest · function · L28-L46 — function isSameOriginRequest(req)
+- readJsonBody · function · L48-L73 — async function readJsonBody(req)
+- getServerConfig · function · L75-L88 — function getServerConfig(env = process.env)
+- readResponsePayload · function · L90-L98 — async function readResponsePayload(response)
+- createServiceHeaders · function · L100-L106 — function createServiceHeaders(serviceRoleKey, extra = {})
+- verifyUser · function · L108-L121 — async function verifyUser(config, accessToken, fetchImpl)
+- getDeletionRequest · function · L123-L142 — async function getDeletionRequest(config, userId, retirementId, fetchImpl)
+- callServiceRpc · function · L144-L163 — async function callServiceRpc(config, functionName, args, fetchImpl)
+- deleteAuthUser · function · L165-L178 — async function deleteAuthUser(config, userId, fetchImpl)
+- getCancellationWindow · function · L180-L193 — function getCancellationWindow(request, nowMs = Date.now())
+- handler · function · L195-L340 — async function handler(req, res)

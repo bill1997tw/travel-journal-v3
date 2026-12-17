@@ -1,0 +1,5 @@
+{
+  "name": "voyage-book-muse-gateway",
+  "private": true,
+  "dependencies": {"@vercel/oidc": "6.0.1"}
+}

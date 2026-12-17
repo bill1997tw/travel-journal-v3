@@ -11,13 +11,13 @@ async function issue(overrides={}) {
   assert.equal(r.statusCode,200);
   return r.body;
 }
-test("deployment fails closed for production, absent configuration and live database",()=>{
+test("deployment fails closed for production, absent configuration and live database",async()=>{
   const env={VERCEL_URL:"test.vercel.app",VERCEL_ENV:"preview",CONNECTOR_PROJECT_REF:"fpwxlljsgltzfoutxtyx",
     CONNECTOR_DB_URL:"postgresql://voyage_runtime.fpwxlljsgltzfoutxtyx@aws-0-test.pooler.supabase.com:6543/postgres",
     CONNECTOR_PUBLISHABLE_KEY:"sb_publishable_test",CONNECTOR_PEPPER:"x".repeat(32)};
-  assert.ok(!configuration(env).transaction);
-  assert.ok(!configuration({...env,CONNECTOR_PROJECT_REF:"a".repeat(20)}).transaction);
-  assert.ok(!configuration({VERCEL_ENV:"production"}).transaction);
+  assert.ok(!(await configuration(env)).transaction);
+  assert.ok(!(await configuration({...env,CONNECTOR_PROJECT_REF:"a".repeat(20)})).transaction);
+  assert.ok(!(await configuration({VERCEL_ENV:"production"})).transaction);
 });
 test("public OpenAPI validates and never lists key management or writes",async()=>{
   const {body}=await request("openapi.json");
@@ -25,6 +25,34 @@ test("public OpenAPI validates and never lists key management or writes",async()
   assert.equal(Object.keys(body.paths).length,6);
   assert.ok(!body.paths["/management"]);
   for(const route of Object.values(body.paths)) assert.deepEqual(Object.keys(route),["get"]);
+});
+test("public path with Vercel rewrite metadata preserves spec, management, scopes and pagination",async()=>{
+  const spec=await request("openapi.json");
+  assert.deepEqual((await request("openapi.json?__route=openapi.json")).body,spec.body);
+  assert.deepEqual((await request("openapi.json?path=openapi.json")).body,spec.body);
+  for (const params of ["path=trips","path=openapi.json&path=openapi.json","path=openapi.json&unknown=1"]) {
+    assert.notEqual((await request("openapi.json?"+params)).statusCode,200);
+  }
+  for (const route of ["trips?__route=openapi.json","openapi.json?__route=openapi.json&__route=openapi.json",
+    "management?__route=trips","trips?__route=../openapi.json"]) {
+    assert.equal((await request(route)).statusCode,404);
+  }
+  assert.equal((await request("trips?__route=trips")).statusCode,401);
+  const created=await request("management?path=management","Bearer A",draft);
+  assert.equal(created.statusCode,200);
+  const {id,key}=created.body;
+  for(const path of ["trips","capabilities","favorites","trips/"+trip,"trips/"+trip+"/days","trips/"+trip+"/companions"]){
+    const query=path==="favorites"?"&limit=1":"";
+    const r=await request(path+"?__route="+encodeURIComponent(path)+query,key);
+    assert.equal(r.statusCode,200,path);
+    const capture=await request(path+"?path="+encodeURIComponent(path)+query,key);
+    assert.deepEqual(capture.body,r.body,path);
+    if(query) assert.equal(r.body.items.length,1);
+  }
+  assert.equal((await request("favorites?__route=favorites&extra=1",key)).statusCode,400);
+  assert.equal((await request("management?__route=management",key)).statusCode,401);
+  assert.equal((await request("management?__route=management","Bearer A",{action:"revoke",id})).statusCode,200);
+  assert.equal((await request("trips?__route=trips",key)).statusCode,401);
 });
 test("invalid, missing, forged, query-string and non-HTTPS credentials fail",async()=>{
   const {key}=await issue();

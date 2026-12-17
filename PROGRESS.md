@@ -1,0 +1,104 @@
+# 悠遊小本本 Voyage Book｜工程交接
+
+## 2026-12-17｜VB-20261216-01 Phase 2：收藏寫入 QA 交接
+
+- 沿用家用原工作樹（codex/voyage-ai-v1，起點 f4d5b3e），保留已驗證的手機流程及 QA 草稿。Phase 2 只允許固定隔離 Preview 明確啟用；v1 金鑰和入口不升權。
+- 新增 v2 管理介面與獨立 24 小時收藏資料夾金鑰、讀／寫／評分分權。所有寫入由本人檢閱精確預覽後批准，單筆及最多 50 筆整批提交；去重只有提示，重送冪等、版本不符拒絕。維持 RLS、私人回應不快取，限流每把金鑰每分鐘 10 次寫入。稽核只留操作摘要；30 天清理由管理活動觸發，尚非保證定時排程。
+- PASS：`npm.cmd test` 287/287、v2 五個 PGlite 整合案例、Chrome 管理表單 320/390/430/1280（含 390 v2 建立→核准→提交→撤銷）、`npm.cmd run test:mobile` 四尺寸。手機測到匯入、取消回來源、未選旅程提示。Graft 0.31.0 結構地圖 86 卡、check 通過；交接只納入 Markdown 卡，不提交原始快取。隔離 Supabase 僅唯讀核對收藏欄位、預設值與 RLS，未套用 Phase 2 SQL。
+- 除錯：PGlite 先抓到失敗批次會回滾限流計數；調整為在 SQL 函式內回滾資料，外層仍計次及稽核。瀏覽器共用測試夾具需隨成功新增調整筆數。未重做已有流程；本批用測試先行、Supabase 權限核對、Graft 與 Notion 交接。
+- 未驗證／BLOCKED：BB 的遠端 v2 Custom Connector（沒有新部署或 QA migration）、iOS Safari 實機、新版本遠端分享。Vercel CLI 目前無法重查團隊權限；分支靜態設定排除自動部署，未推 main、未修改正式資料庫。下一步按 [v2 QA 指引](docs/connector-v2.md) 確認受保護的入口與隔離 migration，再給 BB 實測。模型精確版本、Token、剩餘額度百分比與恢復時間未知。
+
+## VB-20261216-01｜原工作樹接手與 Phase 2 門檻
+
+- 家用原工作樹 codex/voyage-ai-v1，HEAD 與追蹤分支同 f4d5b3e。保留未提交手機、Connector 及 QA 草稿，未從遠端重做。Graft 結構刷新 83 張卡，僅本機，不使用 deep。
+- 第一批：本回合 npm test 282/282、Connector Chrome 四尺寸、手機版 Chrome 320/390/430 與桌面、收藏及分享聚焦測試 29/29。跨旅程媒體、關閉票券區及過期分享拒絕為自動化夾具驗證；有效遠端分享與 iOS 尚待 BB。評分雙瀏覽器 QA 見下（4、2、null），本回合未重新寫入 QA。
+- /api/v2 暫等重大裁決：獨立短效且限定收藏的寫入憑證、人工核准如何綁定評分／批次、原子提交及留存／限流。既有 v1 不升權。只跑安全範圍的測試，未開新端點、未部署、未改資料庫、未提交或推送。交接前檢查憑證、自動部署及地圖公開範圍。額度與恢復時間未知。
+
+## P1-B 第二批｜手機匯入、取消、未選旅程
+
+- 儀表板空狀態及預設「我的旅程」新增 JSON 入口，沿用建立本機旅程後的既有匯入流程。範本不覆蓋已輸入內容；唯讀旅程拒絕匯入。建旅程前取消不留新資料，建好旅程後取消 JSON 只關閉匯入，保留已建立的旅程。
+- 未選旅程的五個快捷工具呈現未啟用並提示，不換頁；仍可用匯率計算。從匯率帶入記帳再取消／關閉會回到原計算機並保留金額。更新對應資產與快取版本。
+- 離線 Chrome 回歸腳本已涵蓋上述流程，測試不連正式環境；iOS 實機及雲端帳號流程另驗。未部署。
+
+## 2026-12-17｜P1-B 第一批：手機版面與表單
+
+- 沿用隔離 worktree，移植先前草稿的窄屏樣式。320px 預算卡原本造成 322/320 溢位；旅程表單的桌面 span 2 又會建立隱含第二欄。已修正、保持桌機兩欄。手機導覽獨立滑動、底部依快捷列高度及安全區留白、新增旅程移回清單標頭、金額使用 decimal inputmode。同步更新快取版本。
+- 新增 scripts/test-mobile-layout.cjs，從磁碟提供本機頁面、阻擋外部網路。320×568、390×844、430×932、1280×800 通過版面及七種彈窗按鈕檢查。npm test 282/282、Connector 四尺寸、git diff --check 通過。
+- 未部署。下一小批驗匯入按鈕、取消回來源、未選旅程提示；iOS 實體鍵盤及 Home Indicator 另驗。
+
+## 2026-12-17｜P1-A 收藏評分雲端驗證
+
+- 隔離 Preview https://voyage-book-muse-kb14njid8-bill1997tws-projects.vercel.app ，dpl_CLPRCxtKpma1may2BiPgDRxg6tRM，已驗 app.js v52 及 QA 配置，不動正式站、資料庫結構或既有 Muse gateway。
+- 實測兩個獨立 Chrome 工作階段，裝置 A 用表單新增 4 星、改 2 星、取消為未評分；裝置 B 每次切回收藏日記顯示正確狀態，隔離唯讀 API 同步回 4、2、null。移除本次假收藏；此為真實隔離雲端與 Chrome，不代表實體 iOS、離線評分或收藏匯入匯出已驗。
+- 可交 BB 複驗。待 P1-B 手機操作回歸；正式部署另等核准。
+
+## 2026-12-17｜P1-A 收藏評分重新讀取
+
+- P0 隔離 QA 依 BB 回寫驗收通過：六項 200、既存未授權旅程不在清單且直接查 404、撤銷後同金鑰回 401。整體任務續做 P1。
+- P1-A：切回收藏日記之前只重畫記憶體舊資料；app.js 改為觸發既有 reload。index.html、sw.js、cloud-sync.js 與版本測試同步升版。未改評分資料格式、資料庫或 Connector 合約。
+- test/connector-ui.test.js 以隔離 PGlite 改已儲存的評分，模擬另一裝置更新，同一頁切回收藏應顯示新星等；舊版未更新而失敗，修後通過。同測試涵蓋 1–5 選項、新增、修改、取消、舊資料及 API 讀回。npm.cmd test 282/282；npm.cmd run test:browser 四尺寸；git diff --check 通過。
+- 下一步：隔離 Preview 以兩個獨立瀏覽器工作階段驗證有內容的收藏、重登、切回頁面和 API 讀回。現有收藏日記為登入限定，本機收藏評分與收藏匯入匯出不在此修補內。未部署、未遷移，額度未知。
+
+## VB-20261216-01｜BB 實際串接，旅程權限待補
+
+- BB 回報 OpenAPI 200、capabilities 200（readOnly、只有 favorites:read）、favorites 200（空清單）、trips 403 SCOPE_REQUIRED。表示 Connector 可達、現有金鑰有效、旅程權限按設計被拒；不是 Preview 或登入故障。
+- 已在 BB 驗收回覆下補金鑰建立、權限、驗收、撤銷步驟。老闆須用同一隔離 QA 帳號在管理中心至少勾選一趟雲端測試旅程，才會加入 trips:read；收藏視需要另勾。金鑰僅由老闆存入 Muse 安全欄位，不記錄值。BB 待驗勾選旅程、三項詳情、未授權旅程 404、撤銷後 401。未改程式、未部署、未代產或撤銷金鑰。
+
+## VB-20261216-01｜獨立 QA 入口已上線
+
+- 經老闆單獨核准，僅部署 voyage-book-muse-gateway 的 Vercel Production，dpl_DudJFGDs1jJJqRcUbiSek21e6tSh，READY。公開規格 https://voyage-book-muse-gateway.vercel.app/openapi.json；API Base https://voyage-book-muse-gateway.vercel.app/api/v1。未部署正式小本本、未遷移資料庫。
+- Trusted Sources 只新增指定 gateway 專案的 production → voyage-book-muse-qa preview；觀測登入保護未變。gateway 固定上游為 bma6pbbv8，沒有任何 Supabase 憑證。直接訪問原 QA Preview 規格仍 302；gateway 規格 200、六項、servers 指向 gateway。無金鑰／格式正確的虛構金鑰均 401，POST 405、management 404；回應均 private, no-store。設定信任前虛構金鑰回 503，設定後回 401，確認已到應用金鑰驗證。
+- BB 自行以隔離測試帳號登入受保護原 QA Preview，於 AI 助理與 API 管理建立限指定旅程及（需要時）本人收藏的短效測試金鑰；在 Muse 安全欄位填 X-API-Key。勿用正式帳號資料。驗收以六項 GET、非授權旅程 404、撤銷後 401 為準。尚未以真正 BB Custom Connector 或有效金鑰經 gateway 讀取，不能宣稱 BB PASS。撤回方式：於 QA Trusted Sources 移除 gateway 規則，再撤銷 QA 金鑰。
+
+## VB-20261216-01｜獨立入口設計
+
+- 已新增 qa-gateway（獨立 Vercel 轉接、固定 QA 上游、OpenAPI 用既有合約）與 test/qa-gateway.test.js；先觀察缺實作失敗，再重跑四項通過。部署只暫存入口、共用合約及專案連結；不含原網站及資料庫設定。
+- 已建立免費帳戶下的空白專案 voyage-book-muse-gateway（prj_lx0dtaZTdmMd373GSayQhLrqtGaD），未連 Git。首次部署指定 Preview，被 Vercel 以 first_deployment_production 拒絕。未執行 --prod、未修改 Trusted Sources、未開放入口。既有 voyage-book-muse-qa 保護維持。下一步需單獨核准新 QA 轉接專案的首次 Production 部署；正式小本本仍禁止部署。Vercel 路由與 OIDC 端到端未驗，BB BLOCKED。
+
+- 老闆已核准開放隔離入口：獨立 Vercel 專案，只提供六項授權 GET 與 OpenAPI，保留原 QA Preview 登入保護；短效 OIDC 信任只限入口到指定 QA 環境。入口無 Supabase 憑證，不跟隨轉址、不快取、不轉送帳號管理或寫入。遇到需付費或隔離失敗即停。測試拒絕規則後才部署；BB 驗收須另跑。
+
+## 2026-12-17｜VB-20261216-01：驗證及技能效率批次
+
+- 12:48 台灣開始，GPT-6.2-sol；Token、剩餘額度及恢復時間未知。批次範圍：接手、核對 P0 證據、確認對外入口裁決。HEAD 65b4974，codex/voyage-ai-v1；保留 6 個已修改檔及未追蹤的本檔、CA、graft/，不覆蓋、不提交、不部署。Notion 無其他工程師領此任務；無法確認外部程序是否操作同一工作樹。
+- 本批 PASS：npm.cmd test 278/278；npm.cmd run test:browser 320×568、390×844、430×932、1280×800 管理表單；git diff --check；隔離 Preview bma6pbbv8 無憑證抓規格回 302。這是 Vercel 登入保護，不是應用 401。
+- 上批實測證據（非本批重跑）：[QA Preview](https://voyage-book-muse-bma6pbbv8-bill1997tws-projects.vercel.app) 通過 Vercel 短效 OIDC 後兩份規格皆 200、6 項唯讀端點，無應用憑證的 trips／management 為 401、private/no-store；QA 設定未含已知正式 ref。A/B 隔離、六項 GET、未授權及跨帳號拒絕、雲端評分讀取與調為 5 有 PASS 日誌；評分改回 null／4、金鑰實際撤銷的最後輸出沒有留存，需核對，不能記 PASS。無本次遷移。
+- BLOCKED：BB 真實連線。先前已同意 B 架構；依最新指示獨立 QA 對外網址開放前須裁決，不解除原 Preview 登入或交付專案級憑證。建議固定 QA 上游，僅公開規格，六項 GET 帶應用 X-API-Key，短效 OIDC 限同團隊指定入口到 QA Preview，不轉送其他路徑或重新導向。撤回信任即停止。核准後先驗證入口、應用拒絕、快取與測試金鑰狀態，再交 BB 匯入新規格、執行六項讀取及撤銷測試。
+- NOT TESTED：使用者瀏覽器跨裝置評分、本機評分及匯入匯出；現有收藏日記要求登入。手機全站、匿名分享完整回歸及 iOS 實機尚未驗；Hash 暫緩。
+- 技能：mattpocock grill-me/grilling 用於單一新增安全裁決；obra systematic-debugging 沿 302→路由注入 path→401 分層核對，verification-before-completion 用於重跑本機驗證。Graft 0.31.0 既有 78 張 wiring cards、check 通過，定位 handler、環境、收藏、分享與手機入口，不重建、不用付費 deep；SQL/設定走精準搜尋。anthropics skill-creator 已安裝，未執行：BB 串接未驗收，現有文件足夠，不新建 Skill。技能版本未提供。無節省 Token 的可比較基準。
+- 本批未見新的上下文精簡，重讀進度及指引是接手核對；無重複開發、需求或測試失敗重工。上批最初只處理 __route，預覽仍 401，改以受保護的固定診斷旗標確認實際注入 path；下次先比較平台與本機分層輸出。到此使用者回答 0 次，提出 1 題。
+
+## 2026-12-17｜P0 實測定位
+
+- 隔離診斷 Preview 8amynsgo6 證實 Vercel 重寫保留原路徑且注入同值 path，!url.search 因此失敗。規格被送進資料 API 驗證並回 401。已移除臨時旗標，只消除單一且完全相符的 path，補規格、分頁、管理、權限測試。舊測試網址勿交付。
+
+## 2026-12-17｜VB-20261216-01 P0 路由第一批
+
+- 已核准 B：隔離唯讀入口，保留 Vercel 登入保護。未核准正式部署。分支及工作樹見下。connector/handler.js 僅接受與原路徑一致的單一 __route；test/connector.test.js 加入六項 GET、管理與分頁測試；.vercelignore 排除交接檔及獨立入口。
+- node --test test/connector*.test.js 21/21、git diff --check 通過。QA f24enc8a6 以專案短效 OIDC 實測仍為靜態 200／動態 401，故 __route 並非完整原因。下一步只對隔離 Preview 比對路由旗標，不記錄參數值。隔離庫起始使用者、旅程、收藏及有效金鑰均為 0，無新遷移。
+
+## VB-20261216-01｜2026-12-16 23:59（台灣）盤點批次
+
+- Codex 進行中，BB 驗收。下列工作樹、分支 codex/voyage-ai-v1、HEAD 65b4974、6 項未提交清單、QA 網址、SQL 狀態仍適用。此次只更新本檔與 BB 辦公室任務，未改程式、未部署、未套 SQL。剩餘額度與回復時間未知。
+- 重跑 npm.cmd test 277/277、npm.cmd run test:browser 四尺寸管理表單 PASS、git diff --check 通過（CRLF 提醒）。僅 Chrome，非手機全站或 iOS 實機。
+- 使用 scripts/isolated-fixture.cjs 的 fixture().request，以 options.url 比較 GET /api/connector?__route=openapi.json 和 /api/v1/openapi.json 均 200，但 /api/v1/openapi.json?__route=openapi.json 為 401。handler.js 規格分支要求無查詢參數；Preview 內部請求型態仍待確認。外部 GET /openapi.json、/api/v1/openapi.json、/api/v1/trips 不帶憑證且 redirect:manual 皆 302 至 vercel.com，不能以此判定登入後的 API 狀態。
+- Grill Me Q1：先決定隔離 QA 對 BB 的存取方式；保留登入保護，不交付專案級密鑰。待決後按下列下一步補測與修正。BB 尚未連線，請勿判定通過。
+
+更新：2026-12-16（台灣）｜[BB 辦公室 #3](https://app.notion.com/p/4383eae9cf448140962dc9c3576675f5)｜交接檔已建立，Connector Phase 1 未驗收。
+
+## 先定位，不換分支
+
+- 在 PowerShell 進入 `C:\Users\User\.codex\worktrees\voyage-ai-v1\travel-journal-v3`，查 `git status -sb`、`git log -3 --oneline`、`git worktree list`。本次分支 `codex/voyage-ai-v1`，基準 5f9b6aa，HEAD 65b4974。不是 ticket_memory 下面同名的舊目錄。
+- 先讀 [AGENTS.md](AGENTS.md)、[Connector 操作與驗收](docs/connector.md)、[手機八項與分支對照](docs/mobile-backlog.md)。操作文件的「未部署」是舊標題，以下為本機及 QA 快照。先看 BB 當前派工與進行中狀態，勿與別人平行修改；結束前更新本檔與對應任務。
+- 86721ec：唯讀 API、金鑰管理中心、星級、OpenAPI 與隔離測試。65b4974：驅動初始化和打包排除。未提交：`api/connector.js` 動態載入 postgres、TLS 與錯誤分段，`connector/supabase-root.crt` 公開 CA（尚未追蹤），`vercel.json` 打包及 `test/connector-preview.test.js`、`test/connector.test.js`。保留一起審查，不要丟棄憑證檔或重置工作樹。#3 僅新增此交接檔。
+- 兩份審核用 SQL：`supabase/migrations/20261215031407_favorite_personal_rating.sql`（可空 1–5 星，舊資料 null）及 `20261215085302_voyage_connector_v1.sql`（私有金鑰、事件、限流、受 RLS 約束的投影）。先前只套用於獨立 QA；不要將這兩份當完整歷史重跑。測試交易已回滾，不能假定已有 Muse 資料。
+
+## 已驗證與重現
+
+- 依 lockfile 安裝（已有依賴可略過）：`npm.cmd ci`。本次 `npm.cmd test` 277/277；`npm.cmd run test:browser` 本機 Chrome 管理表單 320×568、390×844、430×932、1280×800 通過，採隔離資料，非 iPhone 實機。上述三個 JS 逐檔 `node --check` 和 `git diff --check` 通過（僅 CRLF 提醒）。
+- QA 專案 voyage-book-muse-qa，僅限該專案 Preview 與同名隔離 Supabase。當次 [Preview](https://voyage-book-muse-7mqt02pvh-bill1997tws-projects.vercel.app)；外部未登入 GET /openapi.json → 302。通過 Vercel 保護後，GET /openapi.json → 200、6 路徑；/api/v1/trips 不帶 X-API-Key → 401、private/no-store，符合預期；/api/v1/openapi.json → 401，不符合預期。本輪臨時自動化授權已撤銷，確認剩餘 0、登入保護未變。不可將密鑰或繞過參數放入網址、文件或紀錄。
+
+## 下一步（非已完成）
+
+1. 先在本機針對 `connector/handler.js` 和 `vercel.json` 補 rewrite 測試：公開路徑與內部 /api/connector、帶單一同值 __route、重複／不符值和正常分頁。懷疑公開路徑附帶內部參數使 !url.search 不成立，尚未確診。要求兩份規格皆 200、servers 同部署、未知參數仍拒絕；不可放寬資料路由權限。
+2. 確認 QA 的合法存取方式再讓 Muse 驗收，未取得授權就回報 BLOCKED。依操作文件以獨立 A/B 假資料測建立、指定旅程、每日行程、旅伴、收藏 4 星及 null、跨帳號拒絕與撤銷後 401。尚未驗證真實 Muse、隔離雲端端到端評分及 iOS Safari。
+3. 手機八項依 backlog 分開合併與測試，不覆寫其他 worktree。不推送、不動正式站 travel-journal-v3 或正式庫 Travel Bill Cloud Dev；正式遷移、付費、Phase 2 寫入須另核准。

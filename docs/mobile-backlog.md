@@ -4,15 +4,15 @@
 
 | 項目 | 來源與進度 |
 |---|---|
-| 1 彈窗單欄、金額鍵盤與操作按鈕 | codex/mobile-responsive-batch-1 本機草稿，iOS 實機待驗 |
-| 2 底部導覽、Home Indicator 留白 | 同上，量測高度及 safe area |
-| 3 FAB 避開內容 | 同上，縮窄時新增按鈕移回清單標頭 |
-| 4 上方導覽獨立橫滑 | 同上，320/390/430 與桌面須再跑 |
-| 5 空狀態 JSON／模板匯入 | 未完成，檢查登入、權限與重繪 |
-| 6 取消回到來源 | codex/polish-trip-memory-mobile 局部草稿，待驗匯率→記帳→取消、關閉 |
-| 7 未選旅程導覽與提示 | 同上，待驗停用樣式與點擊提示 |
-| 8 收藏星級 | 本分支沿用既有評分草稿，僅隔離測試；待雲端驗收 |
+| 1 彈窗單欄、金額鍵盤與操作按鈕 | 已整合、七種表單 Chrome 通過；iOS 原生鍵盤待驗 |
+| 2 底部導覽、Home Indicator 留白 | Chrome 尾端操作不遮擋；實機 safe area 待驗 |
+| 3 FAB 避開內容 | 430px 以下新增旅程移回清單標頭，Chrome 通過 |
+| 4 上方導覽獨立橫滑 | Chrome 驗證寬度限制與獨立溢位；觸控實機待驗 |
+| 5 空狀態 JSON／模板匯入 | 儀表板空狀態及我的旅程都有入口；先建本機旅程再填範本，唯讀拒絕 |
+| 6 取消回到來源 | Chrome 驗證新建和匯入取消、匯率→記帳→取消／關閉；匯率保留 |
+| 7 未選旅程導覽與提示 | Chrome 驗證五個需旅程的快捷鍵提示，匯率仍可用 |
+| 8 收藏星級 | 雙 Chrome 工作階段及隔離 QA API 實測通過；未上正式站 |
 
 Hash 路由另立批次，不能搶走分享與登入回跳。記憶片段／移除作品介面、詳細說明選填仍保留在原工作樹。
 合併時逐段比對 account-favorites.js、index.html、cloud-sync.js、sw.js 與各測試的版本號；不要以本分支覆寫原檔。
-沿用手機版工作樹 docs/mobile-layout-qa.md 與 scripts/test-mobile-layout.cjs；Connector 的 Chrome 測試不取代整站手機回歸。
+本工作樹執行 `npm run test:mobile`：檔案由 Playwright 在記憶體供應，阻擋外部請求。320×568、390×844、430×932、1280×800。Connector 面板測試另跑 `npm run test:browser`。

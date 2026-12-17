@@ -4,8 +4,10 @@ const path=require("node:path");
 const {randomBytes}=require("node:crypto");
 const {createHandler}=require("../connector/handler");
 const [a,b,trip,extra,other,fav]=Array.from({length:6},(_,i)=>"00000000-0000-4000-8000-00000000000"+(i+1));
+const collectionA="00000000-0000-4000-8000-000000000007";
+const collectionB="00000000-0000-4000-8000-000000000008";
 const origin="https://voyage.example";
-async function fixture() {
+async function fixture({v2Enabled=false}={}) {
   const db=new PGlite();
   await db.exec(`
     create role anon;
@@ -19,14 +21,20 @@ async function fixture() {
       base_currency text default 'TWD',archived_at timestamptz);
     create table trip_members(trip_id uuid,user_id uuid,role text);
     create table trip_documents(trip_id uuid,state jsonb);
-    create table favorite_items(id uuid primary key,user_id uuid,title text,kind text default 'place',
-      location text default '', tags text[] default '{}', notes text);
+    create table favorite_collections(id uuid primary key,user_id uuid,unique(id,user_id));
+    create table favorite_items(id uuid primary key,user_id uuid,title text check(length(title)<=120),kind text default 'place',
+      location text default '', tags text[] default '{}', notes text,source_url text default '',updated_at timestamptz default now(),
+      collection_id uuid,foreign key(collection_id,user_id) references favorite_collections(id,user_id));
     grant select on all tables in schema public to authenticated;
     alter table profiles enable row level security;
     alter table trip_members enable row level security;
     alter table trips enable row level security;
     alter table trip_documents enable row level security;
     alter table favorite_items enable row level security;
+    alter table favorite_collections enable row level security;
+    create policy collections_mine on favorite_collections for select to authenticated using(user_id=auth.uid());
+    create policy write_own on favorite_items for insert to authenticated with check(user_id=auth.uid());
+    create policy edit_own on favorite_items for update to authenticated using(user_id=auth.uid()) with check(user_id=auth.uid());
     create policy self on profiles for select to authenticated using(user_id=auth.uid());
     create policy members on trip_members for select to authenticated using(user_id=auth.uid());
     create policy mine on trips for select to authenticated using
@@ -42,6 +50,8 @@ async function fixture() {
         {"time":"10:00","title":"海雲臺","type":"place","address":"釜山","content":"SECRET"}]}]}}}');
     insert into favorite_items(id,user_id,title,notes) values
       ('${fav}','${a}','甜點','SECRET'), ('${b}','${b}','B 私人','SECRET'), ('${trip}','${a}','舊收藏','');
+    insert into favorite_collections values ('${collectionA}','${a}'),('${collectionB}','${b}');
+    update favorite_items set collection_id=case when user_id='${a}' then '${collectionA}'::uuid else '${collectionB}'::uuid end;
   `);
   const dir=path.resolve(__dirname,"../supabase/migrations");
   for(const file of fs.readdirSync(dir).filter(f=>f.endsWith(".sql")).sort()){
@@ -51,7 +61,7 @@ async function fixture() {
     await tx.exec("set local role voyage_connector");
     return fn(async (query,params=[])=>(await tx.query(query,params)).rows);
   });
-  const handle=createHandler({origin,transaction,pepper:randomBytes(32).toString("hex"),
+  const handle=createHandler({origin,transaction,v2Enabled,pepper:randomBytes(32).toString("hex"),
     verify:async token=>({"Bearer A":a,"Bearer B":b})[token]});
   async function request(route,token,body,options={}) {
     const headers={origin,"x-forwarded-proto":"https","content-type":"application/json"};
@@ -62,4 +72,4 @@ async function fixture() {
   }
   return {db,request,transaction};
 }
-module.exports={fixture,a,b,trip,extra,other,fav};
+module.exports={fixture,a,b,trip,extra,other,fav,collectionA,collectionB};

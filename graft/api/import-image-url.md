@@ -1,0 +1,16 @@
+# api/import-image-url.js
+
+- sendJson · function · L14-L19 — function sendJson(res, statusCode, payload, headers = {})
+- readHeader · function · L21-L24 — function readHeader(req, name)
+- getBearerToken · function · L26-L29 — function getBearerToken(req)
+- isSameOriginRequest · function · L31-L41 — function isSameOriginRequest(req)
+- readJsonBody · function · L43-L59 — async function readJsonBody(req)
+- getServerConfig · function · L61-L71 — function getServerConfig(env = process.env)
+- verifyUser · function · L73-L80 — async function verifyUser(config, accessToken, fetchImpl = fetch)
+- normalizeImportUrl · function · L82-L94 — function normalizeImportUrl(value, base)
+- isPrivateIp · function · L96-L114 — function isPrivateIp(address)
+- resolvePublicAddress · function · L116-L130 — async function resolvePublicAddress(hostname, lookup = dns.lookup)
+- sniffImageMime · function · L132-L137 — function sniffImageMime(buffer)
+- requestPinned · function · L139-L166 — function requestPinned(url, address, options = {})
+- downloadImage · function · L168-L189 — async function downloadImage(rawUrl, options = {})
+- handler · function · L191-L214 — async function handler(req, res)

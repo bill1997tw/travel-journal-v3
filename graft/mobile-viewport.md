@@ -1,0 +1,15 @@
+# mobile-viewport.js
+
+- isMobileLayout · function · L20-L22 — function isMobileLayout()
+- isEditableControl · function · L24-L29 — function isEditableControl(target)
+- updateViewportMetrics · function · L31-L40 — function updateViewportMetrics()
+- keyboardLooksOpen · function · L42-L44 — function keyboardLooksOpen()
+- keepFocusedControlVisible · function · L46-L67 — function keepFocusedControlVisible()
+- scheduleFocusedControlReveal · function · L69-L76 — function scheduleFocusedControlReveal()
+- getOpenDialogState · function · L78-L86 — function getOpenDialogState()
+- lockBackgroundScroll · function · L88-L105 — function lockBackgroundScroll()
+- unlockBackgroundScroll · function · L107-L113 — function unlockBackgroundScroll()
+- syncOpenDialogExperience · function · L115-L126 — function syncOpenDialogExperience()
+- rememberScrollPosition · function · L128-L137 — function rememberScrollPosition(target)
+- restoreScrollPosition · function · L139-L151 — function restoreScrollPosition()
+- scheduleViewportRestore · function · L153-L161 — function scheduleViewportRestore()
