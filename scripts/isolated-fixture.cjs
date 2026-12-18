@@ -7,7 +7,7 @@ const [a,b,trip,extra,other,fav]=Array.from({length:6},(_,i)=>"00000000-0000-400
 const collectionA="00000000-0000-4000-8000-000000000007";
 const collectionB="00000000-0000-4000-8000-000000000008";
 const origin="https://voyage.example";
-async function fixture({v2Enabled=false,parameterEncoder=(_sql,params)=>params}={}) {
+async function fixture({v2Enabled=false,parameterEncoder=(_sql,params)=>params,handlerOptions={}}={}) {
   const db=new PGlite();
   await db.exec(`
     create role anon;
@@ -62,7 +62,7 @@ async function fixture({v2Enabled=false,parameterEncoder=(_sql,params)=>params}=
     return fn(async (query,params=[])=>(await tx.query(query,parameterEncoder(query,params))).rows);
   });
   const handle=createHandler({origin,transaction,v2Enabled,pepper:randomBytes(32).toString("hex"),
-    verify:async token=>({"Bearer A":a,"Bearer B":b})[token]});
+    verify:async token=>({"Bearer A":a,"Bearer B":b})[token],...handlerOptions});
   async function request(route,token,body,options={}) {
     const headers={origin,"x-forwarded-proto":"https","content-type":"application/json"};
     if(token) headers[token.startsWith("Bearer ")?"authorization":"x-api-key"]=token;

@@ -1,5 +1,16 @@
 # 悠遊小本本 Voyage Book｜工程交接
 
+## VB-20261218-02｜Phase 2 正式啟用前置（2026-12-18，Claude Code 接手 Codex）
+
+- 接手核對：原工作樹 C:\Users\User\.codex\worktrees\voyage-ai-v1\travel-journal-v3，HEAD＝origin/main＝origin/codex/voyage-ai-v1＝fa111bf；唯一未提交為上次部署紀錄（已提交 d947f65）。基準 npm test 299/299。
+- 新增 migration 20261218090000_voyage_v2_retention.sql（純新增）：v2_events.request_id、v2_maintenance 執行紀錄、security invoker 的 v2_maintain（批次 500×20 輪，記錄 complete）。
+- 排程清理：vercel.json 新增每日 Cron /api/v2/maintenance（04:41 UTC），以既有 CRON_SECRET（≥32 字元）驗證，常數時間比較；無密鑰或錯誤一律 401、非 GET 400、不碰資料。QA gateway 不轉送此路徑。
+- 正式寫入閘門：production 一律開 retentionGuard；48 小時內沒有 complete 清理就對外部寫入回 503 RETENTION_UNVERIFIED，讀取不受影響；管理 GET 回 retention.lastRun/fresh。
+- 追蹤：所有回應加 X-Request-Id，v2 稽核每列寫入同一 request_id（成功、403、401 皆驗）。
+- 文件：docs/connector-release-gate.md 新增「Production v2 activation runbook」（runtime 登入 SQL 範本與驗證、正式環境變數、首次清理、BB smoke、費用、回切）；connector-v2.md 更新。Graft build 增量刷新（還原 Graft 自動加入的 .gitignore /graft/ 與 .ignore，避免地圖被忽略）。
+- 測試：新增 test/connector-v2-retention.test.js 6 案例；全站 305/305。
+- 未做／待核准：QA 與正式都未套 20261218090000（本工作階段無 Supabase 存取）；未部署 QA Preview（新程式需先有此 migration）；未建 runtime 登入、pepper、未設正式變數、未啟用 v2。
+
 ## VB-20261216-01｜fa111bf 已合入 main（2026-12-18 01:23 台灣，Claude Code）
 
 - 老闆核准後 fast-forward 推送 main 5f9b6aa→fa111bf（force-with-lease 鎖舊值）。Vercel Git 自動正式部署 dpl_BeZ4eeuSn3QRuFFyGD9811trHa8u（ref main、sha fa111bf）READY；主要前端檔與 fa111bf 逐檔相同。v1/v2 仍 503 DISABLED，v2 金鑰 0。之後正式發佈回到正常 main 流程。

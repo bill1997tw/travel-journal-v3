@@ -1,7 +1,7 @@
 "use strict";
 const { randomUUID, randomBytes, createHmac, timingSafeEqual } = require("node:crypto");
 const {routes,scopes,spec} = require("./contract");
-const {v2} = require("./v2");
+const {v2,maintain} = require("./v2");
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const validId = x => typeof x==="string" && uuid.test(x);
 const error = (status,code) => ({status,body:{error:code}});
@@ -83,9 +83,22 @@ async function read(q,ctx,route,query,key) {
   return ok({[field]:row.data??[]});
 }
 
-function createHandler({transaction,verify,pepper,origin,v2Enabled=false,v1Enabled=true,requiredHost,productionMode=false}) {
+// Scheduler-only entry point (Vercel Cron sends "Authorization: Bearer <CRON_SECRET>").
+async function maintenance({transaction,maintenanceSecret,headers,method,url,requestId}) {
+  if (method!=="GET" || url.search) return invalid();
+  const supplied=Buffer.from(headers.authorization||"");
+  const expected=Buffer.from("Bearer "+(maintenanceSecret||""));
+  if (!maintenanceSecret || maintenanceSecret.length<32 || supplied.length!==expected.length ||
+      !timingSafeEqual(supplied,expected)) return deny();
+  const result=await transaction(q=>maintain(q,requestId));
+  return ok(result);
+}
+
+function createHandler({transaction,verify,pepper,origin,v2Enabled=false,v1Enabled=true,requiredHost,productionMode=false,
+  maintenanceSecret,retentionGuard=productionMode}) {
   return async function handle(req,res) {
     const requestId=randomUUID();
+    res.setHeader("X-Request-Id",requestId);
     res.setHeader("Cache-Control","private, no-store, max-age=0");
     res.setHeader("Vercel-CDN-Cache-Control","no-store");
     res.setHeader("X-Content-Type-Options","nosniff");
@@ -125,7 +138,12 @@ function createHandler({transaction,verify,pepper,origin,v2Enabled=false,v1Enabl
       if(url.pathname.startsWith("/api/v2/")) {
         if(!v2Enabled)return send(error(503,"DISABLED"));
         if(path==="/openapi.json"&&method==="GET"&&!url.search)return send(ok(require("./v2-contract").v2Spec(origin,{productionMode})));
-        return send(await v2({transaction,verify,origin,take,hash:str=>digest(pepper,str),req,path,query:url.searchParams}));
+        if(path==="/maintenance"){
+          try { return send(await maintenance({transaction,maintenanceSecret,headers,method,url,requestId})); }
+          catch { console.error("connector_maintenance_failed",requestId); return send(error(503,"UNAVAILABLE")); }
+        }
+        return send(await v2({transaction,verify,origin,take,hash:str=>digest(pepper,str),req,path,
+          query:url.searchParams,requestId,retentionGuard}));
       }
       if(!v1Enabled)return send(error(503,"DISABLED"));
       if (path==="/openapi.json" && method==="GET" && !url.search) return send(ok(spec(origin)));

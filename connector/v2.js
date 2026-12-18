@@ -41,10 +41,23 @@ async function prune(q) {
     (select id from voyage_private.v2_previews where expires_at<now() and payload<>'{}' limit 200)`);
 }
 
+// Scheduled cleanup must have completed recently; reported to owners and enforced for production writes.
+const RETENTION_WINDOW_HOURS=48;
+async function retention(q) {
+  const [row]=await q(`select max(ran_at) last_run,
+    coalesce(bool_or(ran_at>now()-make_interval(hours=>$1::int)),false) fresh
+    from voyage_private.v2_maintenance where complete`,[RETENTION_WINDOW_HOURS]);
+  return {lastRun:row.last_run??null,fresh:row.fresh};
+}
+async function maintain(q,requestId) {
+  const [row]=await q("select voyage_private.v2_maintain($1) result",[requestId]);
+  return row.result;
+}
+
 async function management(q,ctx,actor,method,body) {
   if(method==="GET"){
     const keys=await q("select id,collection,scopes,created_at,expires_at,revoked_at from voyage_private.v2_keys where account=$1 order by created_at desc limit 100",[actor]);
-    return ok({keys});
+    return ok({keys,retention:await retention(q)});
   }
   if(method!=="POST"||!object(body))return invalid();
   if(body.action==="create") {
@@ -156,7 +169,7 @@ async function operation(q,key,ctx,method,path,query,body) {
   return ok({previewId,digest,duplicates});
 }
 
-async function v2({transaction,verify,origin,take,hash,req,path,query}) {
+async function v2({transaction,verify,origin,take,hash,req,path,query,requestId=null,retentionGuard=false}) {
   const {headers,method,body}=req;
   const manage=path==="/management";
   if(!["GET","POST","PATCH"].includes(method))return reply(405,"METHOD");
@@ -169,8 +182,8 @@ async function v2({transaction,verify,origin,take,hash,req,path,query}) {
     actor=await verify(headers.authorization);
   }
   const ctx={hash,keyId:null,account:actor};
-  const audit=(q,status)=>q("insert into voyage_private.v2_events(key_id,account,operation,status) values($1,$2,$3,$4)",
-    [ctx.keyId,ctx.account,manage?"management":path==="/favorite-imports/commit"?"commit":method==="GET"?"read":"preview",status]);
+  const audit=(q,status)=>q("insert into voyage_private.v2_events(key_id,account,operation,status,request_id) values($1,$2,$3,$4,$5)",
+    [ctx.keyId,ctx.account,manage?"management":path==="/favorite-imports/commit"?"commit":method==="GET"?"read":"preview",status,requestId]);
   try{
     return await transaction(async q=>{
       const run=async()=>{
@@ -193,6 +206,8 @@ async function v2({transaction,verify,origin,take,hash,req,path,query}) {
         if(!await take(q,"v2:"+methodGroup(write)+key.id,write?10:60))return limited();
         if(!await take(q,"v2:account:"+key.account,120))return limited();
         if(!await active(q,key.account)||!await owns(q,key.collection))return denial();
+        // Fail closed: no external writes unless scheduled retention is demonstrably running.
+        if(write&&retentionGuard&&!(await retention(q)).fresh)return reply(503,"RETENTION_UNVERIFIED");
         return operation(q,key,ctx,method,path,query,body);
       };
       const result=await run();
@@ -206,4 +221,4 @@ async function v2({transaction,verify,origin,take,hash,req,path,query}) {
   }
 }
 const methodGroup=write=>write?"write:":"read:";
-module.exports={v2};
+module.exports={v2,maintain,retention,RETENTION_WINDOW_HOURS};

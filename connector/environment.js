@@ -25,7 +25,10 @@ function production(env) {
   if (id!==env.VERCEL_PROJECT_ID || origin!=="https://"+LIVE_HOST || ref!==LIVE_REF ||
       !/^sb_publishable_[\w-]{12,}$/.test(publishable||"") || !(pepper?.length>=32) ||
       !validPool(dsn,ref)) return null;
-  return {origin,ref,dsn,pepper,publishable,requiredHost:LIVE_HOST,v1Enabled:false,v2Enabled:true,productionMode:true};
+  // CRON_SECRET is the existing Vercel scheduler secret; without it maintenance stays 401 and writes fail closed.
+  const maintenanceSecret=env.CRON_SECRET?.length>=32?env.CRON_SECRET:undefined;
+  return {origin,ref,dsn,pepper,publishable,requiredHost:LIVE_HOST,v1Enabled:false,v2Enabled:true,productionMode:true,
+    maintenanceSecret,retentionGuard:true};
 }
 function preview(env) {
   const {VERCEL_ENV, VERCEL_URL, VERCEL_PROJECT_ID, CONNECTOR_VERCEL_PROJECT_ID,

@@ -5,13 +5,14 @@ async function configuration(env) {
   const {preview,production}=require("../connector/environment");
   const settings=env.VERCEL_ENV==="production"?production(env):preview(env);
   if (!settings) return {origin:"https://disabled.invalid"};
-  const {origin,ref,dsn,pepper,publishable,v2Enabled,v1Enabled,requiredHost,productionMode}=settings;
+  const {origin,ref,dsn,pepper,publishable,v2Enabled,v1Enabled,requiredHost,productionMode,
+    maintenanceSecret,retentionGuard=false}=settings;
   const {default:postgres}=await import("postgres");
   const ca=require("node:fs").readFileSync(require("node:path").join(__dirname,"../connector/supabase-root.crt"),"utf8");
   const sql=postgres(dsn,{prepare:false,max:2,connect_timeout:5,idle_timeout:15,
     ssl:{ca,rejectUnauthorized:true},onnotice:()=>{}});
   return {
-    origin,pepper,v2Enabled,v1Enabled,requiredHost,productionMode,
+    origin,pepper,v2Enabled,v1Enabled,requiredHost,productionMode,maintenanceSecret,retentionGuard,
     async transaction(fn) {
       let stage="connect";
       try {
