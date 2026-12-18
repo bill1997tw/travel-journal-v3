@@ -1,5 +1,12 @@
 # 悠遊小本本 Voyage Book｜工程交接
 
+## VB-20261218-02｜QA 安全對齊＋撤銷按鈕文字（2026-12-18 22:00 Claude Code，老闆核准 QA 重新部署）
+
+- 測試先行：test/sql/add-member-grants.sql 在 QA 修正前 FAIL（anon 可執行，只靠函式內 authentication_required 擋），套 20261218130000_add_member_grants（撤銷 public/anon，authenticated 保留，service_role 不動；QA 紀錄 20261218132347）後 PASS：擁有者加成員 OK、自降 owner_role_reserved、未登入 42501 permission denied；整筆回滾、0 殘留。正式庫本來就只有 authenticated，未套。
+- 撤銷按鈕：行程金鑰改顯示「撤銷行程金鑰」與「確定撤銷這把行程金鑰？」，收藏金鑰不變；先寫 test/connector-revoke-label.test.js（修正前兩顆都是收藏）；assistant.js v5、shell v103。npm test 317/317；test:browser 320/390/430/1280 PASS。commit e6c7167。
+- QA Preview 重新部署：dpl_3FzmvLGxmKC6Egm25pbMGRf86DER（voyage-book-muse-qxo2j1psf）；gateway 改釘並部署 q48nkq0j9（commit 87247f3）：OpenAPI 與程式逐字相同、10 路徑 11 操作；trips/favorites/commit 無金鑰與假金鑰 401（有 requestId）、management/maintenance/v1 404、DELETE 405、no-store。真實金鑰的收藏讀取與權限隔離 NOT TESTED（待 BB）。
+- 舊 QA 網址 zgn8rvep2 已不再是 gateway 上游；老闆建 K1/K2 改用 qxo2j1psf。Graft 結構地圖已增量刷新（僅本機、無 --deep；已還原自動加入的 .gitignore 與 .ignore）。
+
 ## VB-20261218-02｜Phase 3 隔離 QA 驗收準備（2026-12-18 21:00 Claude Code）
 
 - 核對：HEAD 477db80＝遠端；公開 QA gateway OpenAPI 與 v2Spec(gateway,{tripsEnabled:true}) 逐字相同（2.0.0、10 路徑 11 操作）；gateway 別名＝4we8t8dvc，釘 zgn8rvep2（最新 QA Preview，網站程式＝HEAD）。
