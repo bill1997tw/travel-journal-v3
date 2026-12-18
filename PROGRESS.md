@@ -1,5 +1,12 @@
 # 悠遊小本本 Voyage Book｜工程交接
 
+## VB-20261218-02｜QA v2 上線（2026-12-18 Claude Code，老闆核准）
+
+- QA Supabase（agbetfwlvfqrkdkkvyoz）已套 20261218090000 retention（紀錄 20261218112812）與 20261218100000 trips（紀錄 20261218112826）。驗證：v2_maintain／v2_trip_* 只 voyage_connector 可執行、anon/authenticated 否；v2_trip_* 擁有者 voyage_projection、其 CREATE 已收回；既有 1 把收藏金鑰通過新約束。
+- QA Preview dpl_DsBbnGHfRtWVaBDZkdTUtSB9nQN8（voyage-book-muse-zgn8rvep2，CONNECTOR_V2_QA＋CONNECTOR_V2_TRIPS_QA 以部署時變數開啟）：OpenAPI 10 路徑含 4 個旅程操作；無金鑰 401。
+- v2 gateway 改釘 zgn8rvep2（qa-v2-gateway/gateway.cjs、測試、release-gate 文件），部署 voyage-book-muse-v2-gateway Production（4we8t8dvc，別名 voyage-book-muse-v2-gateway.vercel.app）：OpenAPI 10 路徑；trips/favorites/commit 無金鑰 401、假金鑰 401 帶 requestId（已達應用驗證）、maintenance 404、v1 404、DELETE 405、private no-store。npm test 316/316。
+- 待 BB：以 QA 隔離帳號建行程金鑰，走 docs/connector-trips.md 驗收表。正式未動。
+
 ## VB-20261218-02｜正式 Connector 啟用前安全稽核（2026-12-18 Claude Code）
 
 - 以 Supabase 連接器唯讀稽核正式庫 SECURITY DEFINER 函式與 8 張無政策表，結果與風險分級見 Notion。正式權限未改。

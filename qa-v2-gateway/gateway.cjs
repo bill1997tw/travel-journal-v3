@@ -1,7 +1,7 @@
 "use strict";
 const {randomUUID}=require("node:crypto");
 const {v2Spec}=require("./contract.cjs");
-const pinnedQA="https://voyage-book-muse-dke3jq11o-bill1997tws-projects.vercel.app";
+const pinnedQA="https://voyage-book-muse-zgn8rvep2-bill1997tws-projects.vercel.app";
 const gatewayOrigin="https://voyage-book-muse-v2-gateway.vercel.app";
 const id="[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 const keyPattern=new RegExp("^vb2_"+id+"_[A-Za-z0-9_-]{43}$");
