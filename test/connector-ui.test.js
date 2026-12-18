@@ -52,6 +52,7 @@ test("favorite UI: legacy cloud rows, add, edit, remove, SQL constraints, connec
   w.eval(source("account-favorites.js"));
   const $=id=>d.getElementById("favorite-"+id);
   await until(()=>$("status").textContent.includes("私人收藏只對"));
+  const openEdit=()=>{d.querySelector("[data-favorite-more]").click();d.querySelector('#favorite-more-sheet [data-sheet-action="edit"]').click();};
   $("add-btn").click();
   const field=$("personal-rating");
   assert.deepEqual(Array.from(field.options,o=>o.value),["","1","2","3","4","5"]);
@@ -59,12 +60,12 @@ test("favorite UI: legacy cloud rows, add, edit, remove, SQL constraints, connec
   $("title").value="釜山咖啡";
   for(const value of ["4","5",""]){
     if(value!=="4"){
-      d.querySelector("[data-favorite-edit]").click();
+      openEdit();
       assert.equal(field.value,String(last.personal_rating));
     }
     field.value=value;
     $("form").dispatchEvent(new w.Event("submit",{cancelable:true}));
-    await until(()=>!$("modal").classList.contains("active") && !!d.querySelector("[data-favorite-edit]"));
+    await until(()=>!$("modal").classList.contains("active") && !!d.querySelector("[data-favorite-more]"));
     assert.equal(await rating(),value?Number(value):null);
     assert.equal(d.querySelector(".favorite-card").textContent.includes("個人評分"),!!value);
   }
@@ -83,7 +84,7 @@ test("favorite UI: legacy cloud rows, add, edit, remove, SQL constraints, connec
   assert.equal(await rating(),3);
   missing=true;
   await w.voyageFavorites.reload();
-  d.querySelector("[data-favorite-edit]").click();
+  openEdit();
   assert.equal(field.disabled,true);
   $("form").dispatchEvent(new w.Event("submit",{cancelable:true}));
   await until(()=>!$("modal").classList.contains("active"));

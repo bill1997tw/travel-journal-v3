@@ -2,12 +2,45 @@
   "use strict";
 
   const KIND_META = Object.freeze({
-    place: { icon: "📍", label: "景點" },
-    food: { icon: "🍜", label: "美食" },
-    video: { icon: "🎬", label: "短影片" },
-    article: { icon: "📖", label: "攻略文章" },
-    note: { icon: "📝", label: "備忘" }
+    place: { icon: "map-pin", label: "景點", tone: "mint" },
+    food: { icon: "utensils", label: "美食", tone: "peach" },
+    video: { icon: "clapperboard", label: "短影片", tone: "sky" },
+    article: { icon: "book-open", label: "攻略文章", tone: "lilac" },
+    note: { icon: "notebook", label: "備忘", tone: "lemon" }
   });
+  // Lucide icon paths (ISC licence), drawn at 1.75 stroke.
+  const ICONS = Object.freeze({
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+    "book-open": '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+    "external-link": '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+    pencil: '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>',
+    trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+    "map-pin": '<path d="M20 10c0 4.99-5.54 10.19-7.4 11.8a1 1 0 0 1-1.2 0C9.54 20.19 4 14.99 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+    utensils: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
+    clapperboard: '<path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9"/><path d="m12.4 3.4 3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+    notebook: '<path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><rect width="16" height="20" x="4" y="2" rx="2"/>'
+  });
+  const UNDO_MS = 5000;
+  const PENDING_DELETE_KEY = "voyage-favorite-pending-delete";
+  let pendingDelete = null;
+  let sheetState = null;
+
+  function svgIcon(name, size = 20) {
+    return `<svg class="fav-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[name] || ""}</svg>`;
+  }
+
+  const TICKET_ART = `<svg class="favorites-empty-art" width="132" height="84" viewBox="0 0 132 84" aria-hidden="true" focusable="false">
+      <path d="M10 6h112a4 4 0 0 1 4 4v20a12 12 0 0 0 0 24v20a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V54a12 12 0 0 0 0-24V10a4 4 0 0 1 4-4z" fill="var(--fav-card)" stroke="var(--fav-mint-line)" stroke-width="2"/>
+      <path d="M92 10v64" stroke="var(--fav-mint-line)" stroke-width="2" stroke-dasharray="6 4"/>
+      <rect x="20" y="22" width="56" height="8" rx="4" fill="var(--fav-stub)"/><rect x="20" y="38" width="40" height="8" rx="4" fill="var(--fav-stub)"/>
+      <rect x="20" y="54" width="48" height="8" rx="4" fill="var(--fav-stub)"/><circle cx="109" cy="42" r="9" fill="var(--fav-mint-deco)" opacity=".7"/>
+    </svg>`;
+
+  function shortTitle(title) {
+    const chars = [...String(title || "")];
+    return chars.length > 12 ? `${chars.slice(0, 12).join("")}…` : chars.join("");
+  }
   const STORAGE_BUCKET = window.VOYAGE_SUPABASE_CONFIG?.storageBucket || "travel-assets";
   const GUIDE_SNAPSHOT_BUCKET = "travel-guide-assets";
   const MAX_TAGS = 12;
@@ -134,10 +167,18 @@
     }
   }
 
-  function setStatus(message = "", isError = false) {
+  function setStatus(message = "", isError = false, retry = false) {
     if (!ui?.status) return;
     ui.status.textContent = message;
     ui.status.dataset.error = String(Boolean(isError));
+    if (retry) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "favorite-retry";
+      button.textContent = "重試";
+      button.addEventListener("click", () => loadData());
+      ui.status.append(" ", button);
+    }
   }
 
   function showToast(message, type = "info") {
@@ -189,8 +230,8 @@
       { id: "unfiled", label: "未分類", count: state.items.filter(item => !item.collection_id).length }
     ];
     ui.collectionList.innerHTML = buttons.map(item => `
-      <button type="button" class="favorite-collection-button${state.selectedCollectionId === item.id ? " is-active" : ""}" data-favorite-collection="${escapeHtml(item.id)}">
-        <span>${item.id === "all" ? "✦" : item.id === "unfiled" ? "○" : "▣"} ${escapeHtml(item.label)}</span>
+      <button type="button" class="favorite-collection-button${state.selectedCollectionId === item.id ? " is-active" : ""}" data-favorite-collection="${escapeHtml(item.id)}" aria-pressed="${state.selectedCollectionId === item.id}">
+        <span>${escapeHtml(item.label)}</span>
         <small>${item.count}</small>
       </button>`).join("");
     ui.collectionList.querySelectorAll("[data-favorite-collection]").forEach(button => {
@@ -221,45 +262,50 @@
       return;
     }
     if (state.loading) {
-      ui.grid.innerHTML = `<div class="favorites-empty"><strong>正在整理收藏日記…</strong><span>請稍候。</span></div>`;
+      ui.grid.innerHTML = `<span class="sr-only">正在整理收藏日記…</span>${'<div class="favorite-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>'.repeat(3)}`;
       return;
     }
     if (!items.length) {
-      ui.grid.innerHTML = `<div class="favorites-empty"><strong>${state.query ? "沒有符合的收藏" : "這一頁還是空的"}</strong><span>${state.query ? "換個關鍵字試試看。" : "按右上角「新增收藏」，把第一個旅行靈感放進來。"}</span></div>`;
+      ui.grid.innerHTML = state.query
+        ? `<div class="favorites-empty"><strong>沒有符合的收藏</strong><span>換個關鍵字試試看。</span></div>`
+        : `<div class="favorites-empty">${TICKET_ART}<strong>${state.selectedCollectionId === "all" ? "還沒有收藏" : "這個分頁還沒有收藏"}</strong><span>把路上遇見的好地方先收好，排旅程時再一鍵放進 DAY 行程。</span><button type="button" class="favorite-empty-add" data-favorite-empty-add>${svgIcon("plus")} 新增第一個收藏</button></div>`;
+      ui.grid.querySelector("[data-favorite-empty-add]")?.addEventListener("click", () => openFavoriteModal());
       return;
     }
 
+    const ordinal = new Map([...state.items]
+      .sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")))
+      .map((item, index) => [item.id, String(index + 1).padStart(3, "0")]));
     ui.grid.innerHTML = items.map(item => {
       const meta = KIND_META[item.kind] || KIND_META.note;
       const coverUrl = safeWebUrl(item._resolved_cover_url || item.cover_url);
       const hasConfiguredCover = Boolean(item.cover_url);
-      const sourceUrl = safeWebUrl(item.source_url);
+      const id = escapeHtml(item.id);
+      const rating = Number.isInteger(item.personal_rating) && item.personal_rating >= 1 && item.personal_rating <= 5
+        ? `<p class="favorite-rating">個人評分 ${"★".repeat(item.personal_rating)}${"☆".repeat(5 - item.personal_rating)} ${item.personal_rating}/5</p>`
+        : "";
       return `
-        <article class="favorite-card">
+        <article class="favorite-card" data-favorite-id="${id}">
           <div class="favorite-card-cover${coverUrl ? " has-cover" : ""}${hasConfiguredCover && !coverUrl ? " is-broken" : ""}">
-            ${coverUrl ? `<img src="${escapeHtml(coverUrl)}" alt="${escapeHtml(item.title)}" loading="lazy">` : ""}
-            ${hasConfiguredCover ? `<span class="favorite-cover-error">圖片暫時無法顯示<br><small>可在「編輯」重新上傳</small></span>` : ""}
-            <span class="favorite-card-kind">${meta.icon} ${meta.label}</span>
+            ${coverUrl ? `<img src="${escapeHtml(coverUrl)}" alt="${escapeHtml(item.title)}" loading="lazy">` : `<span class="ticket-cover-icon" aria-hidden="true">${svgIcon(meta.icon, 32)}</span>`}
+            ${hasConfiguredCover ? `<span class="favorite-cover-error">圖片暫時無法顯示<br><small>可在「更多」裡的「編輯」重新上傳</small></span>` : ""}
+            <span class="favorite-card-kind sticker-${meta.tone}">${svgIcon(meta.icon, 16)}${meta.label}</span>
+            <span class="ticket-tape" aria-hidden="true"></span>
+            <span class="ticket-no" aria-hidden="true">NO.${ordinal.get(item.id) || "000"}</span>
           </div>
+          <div class="ticket-perforation" aria-hidden="true"></div>
           <div class="favorite-card-body">
-            <p class="favorite-card-location">${item.location ? `📍 ${escapeHtml(item.location)}` : escapeHtml(getCollectionName(item.collection_id))}</p>
+            <div class="favorite-card-meta">
+              <p class="favorite-card-location">${item.location ? `${svgIcon("map-pin", 16)}${escapeHtml(item.location)}` : escapeHtml(getCollectionName(item.collection_id))}</p>
+              ${rating}
+            </div>
             <h3>${escapeHtml(item.title)}</h3>
-            ${Number.isInteger(item.personal_rating) && item.personal_rating >= 1 && item.personal_rating <= 5
-              ? `<p class="favorite-card-location" style="color:#a66b05">個人評分 ${"★".repeat(item.personal_rating)}${"☆".repeat(5 - item.personal_rating)} ${item.personal_rating}/5</p>`
-              : ""}
             ${favoriteNotesHtml(item.notes)}
             ${(item.tags || []).length ? `<div class="favorite-tags">${item.tags.map(tag => tagHtml(tag)).join("")}</div>` : ""}
-            <div class="favorite-card-actions">
-              <div class="favorite-card-primary-actions">
-                <button type="button" class="favorite-add-trip" data-favorite-add-trip="${escapeHtml(item.id)}"><span aria-hidden="true">＋</span> 加入行程</button>
-                <button type="button" class="favorite-add-guide" data-favorite-add-guide="${escapeHtml(item.id)}"><span aria-hidden="true">▤</span> 加入攻略庫</button>
-              </div>
-              <div class="favorite-card-secondary-actions">
-                ${sourceUrl ? `<a class="favorite-source-link" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">↗</span> 查看來源</a>` : ""}
-                <button type="button" data-favorite-edit="${escapeHtml(item.id)}"><span aria-hidden="true">✎</span> 編輯</button>
-                <button type="button" class="favorite-delete" data-favorite-delete="${escapeHtml(item.id)}"><span aria-hidden="true">×</span> 刪除</button>
-              </div>
-            </div>
+          </div>
+          <div class="favorite-card-actions ticket-stub">
+            <button type="button" class="favorite-add-trip" data-favorite-add-trip="${id}">${svgIcon("plus")}<span>加入行程</span></button>
+            <button type="button" class="favorite-more" data-favorite-more="${id}" aria-haspopup="dialog" aria-label="更多動作：${escapeHtml(item.title)}">${svgIcon("more")}</button>
           </div>
         </article>`;
     }).join("");
@@ -270,17 +316,11 @@
         image.hidden = true;
       }, { once: true });
     });
-    ui.grid.querySelectorAll("[data-favorite-edit]").forEach(button => {
-      button.addEventListener("click", () => openFavoriteModal(button.dataset.favoriteEdit));
-    });
-    ui.grid.querySelectorAll("[data-favorite-delete]").forEach(button => {
-      button.addEventListener("click", () => deleteFavorite(button.dataset.favoriteDelete));
+    ui.grid.querySelectorAll("[data-favorite-more]").forEach(button => {
+      button.addEventListener("click", () => openSheet(button.dataset.favoriteMore));
     });
     ui.grid.querySelectorAll("[data-favorite-add-trip]").forEach(button => {
       button.addEventListener("click", () => openTripModal(button.dataset.favoriteAddTrip, "itinerary"));
-    });
-    ui.grid.querySelectorAll("[data-favorite-add-guide]").forEach(button => {
-      button.addEventListener("click", () => openTripModal(button.dataset.favoriteAddGuide, "guide"));
     });
   }
 
@@ -515,21 +555,184 @@
     showToast(id ? "收藏已更新" : "收藏已新增", "success");
   }
 
-  async function deleteFavorite(itemId) {
-    if (!state.client || !state.user || !window.confirm("確定要刪除這筆私人收藏嗎？")) return;
-    const item = state.items.find(candidate => candidate.id === itemId);
+  function readPendingRecord() {
+    try {
+      return JSON.parse(window.localStorage.getItem(PENDING_DELETE_KEY) || "null");
+    } catch {
+      return null;
+    }
+  }
+
+  function clearPendingRecord(itemId) {
+    if (readPendingRecord()?.id === itemId) window.localStorage.removeItem(PENDING_DELETE_KEY);
+  }
+
+  function showUndo(item) {
+    ui.undoText.textContent = `已刪除「${shortTitle(item.title)}」`;
+    ui.undo.hidden = false;
+  }
+
+  function hideUndo() {
+    const hadFocus = document.activeElement === ui.undoButton;
+    ui.undo.hidden = true;
+    if (hadFocus) (ui.grid.querySelector("[data-favorite-more]") || document.getElementById("favorite-fab"))?.focus();
+  }
+
+  // Delete first, undo within 5 s (owner decision 2026-12-18). The row is only removed
+  // from the database when the window ends, the page is left, or another delete starts.
+  function requestDelete(itemId) {
+    if (!state.client || !state.user) return;
+    const index = state.items.findIndex(candidate => candidate.id === itemId);
+    if (index < 0) return;
+    if (pendingDelete) commitPendingDelete();
+    const [item] = state.items.splice(index, 1);
+    pendingDelete = {
+      item,
+      index,
+      client: state.client,
+      userId: state.user.id,
+      timer: window.setTimeout(() => commitPendingDelete(), UNDO_MS)
+    };
+    window.localStorage.setItem(PENDING_DELETE_KEY, JSON.stringify({ id: item.id, userId: state.user.id }));
+    render();
+    showUndo(item);
+    ui.undoButton.focus();
+  }
+
+  function undoDelete() {
+    const entry = pendingDelete;
+    if (!entry) return;
+    pendingDelete = null;
+    window.clearTimeout(entry.timer);
+    clearPendingRecord(entry.item.id);
+    if (state.user?.id === entry.userId && !state.items.some(candidate => candidate.id === entry.item.id)) {
+      state.items.splice(Math.min(entry.index, state.items.length), 0, entry.item);
+    }
+    render();
+    hideUndo();
+    ui.grid.querySelector(`[data-favorite-more="${CSS.escape(entry.item.id)}"]`)?.focus();
+  }
+
+  async function commitPendingDelete() {
+    const entry = pendingDelete;
+    if (!entry) return;
+    pendingDelete = null;
+    window.clearTimeout(entry.timer);
+    hideUndo();
+    const { error } = await entry.client
+      .from("favorite_items")
+      .delete()
+      .eq("id", entry.item.id)
+      .eq("user_id", entry.userId);
+    clearPendingRecord(entry.item.id);
+    if (error) {
+      if (state.user?.id === entry.userId && !state.items.some(candidate => candidate.id === entry.item.id)) {
+        state.items.splice(Math.min(entry.index, state.items.length), 0, entry.item);
+        render();
+      }
+      showToast(`刪除失敗，已把「${shortTitle(entry.item.title)}」放回原處。`, "error");
+      return;
+    }
+    await removeStoredCover(entry.item.cover_url);
+  }
+
+  // A tab closed during the undo window may not have finished its request: finish it now.
+  async function finishStoredDelete(items) {
+    const stored = readPendingRecord();
+    if (!stored?.id || stored.userId !== state.user?.id || pendingDelete?.item.id === stored.id) return items;
     const { error } = await state.client
       .from("favorite_items")
       .delete()
-      .eq("id", itemId)
+      .eq("id", stored.id)
       .eq("user_id", state.user.id);
-    if (error) {
-      showToast("收藏刪除失敗。", "error");
-      return;
-    }
-    await removeStoredCover(item?.cover_url);
-    await loadData();
-    showToast("收藏已刪除", "info");
+    if (error) return items;
+    clearPendingRecord(stored.id);
+    const item = items.find(candidate => candidate.id === stored.id);
+    if (item) await removeStoredCover(item.cover_url);
+    return items.filter(candidate => candidate.id !== stored.id);
+  }
+
+  function sheetFocusables() {
+    return [...ui.sheet.querySelectorAll("[data-sheet-action]")];
+  }
+
+  function openSheet(itemId) {
+    const item = state.items.find(candidate => candidate.id === itemId);
+    if (!item) return;
+    const sourceUrl = safeWebUrl(item.source_url);
+    const id = escapeHtml(item.id);
+    ui.sheetTitle.textContent = item.title;
+    ui.sheetList.innerHTML = [
+      `<button type="button" data-sheet-action="guide" data-favorite-add-guide="${id}">${svgIcon("book-open")}<span>加入攻略庫</span></button>`,
+      sourceUrl ? `<a class="favorite-source-link" data-sheet-action="source" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">${svgIcon("external-link")}<span>查看來源</span></a>` : "",
+      `<button type="button" data-sheet-action="edit">${svgIcon("pencil")}<span>編輯</span></button>`,
+      '<hr class="favorite-sheet-divider">',
+      `<button type="button" class="favorite-delete" data-sheet-action="delete">${svgIcon("trash")}<span>刪除</span></button>`
+    ].join("");
+    sheetState = { itemId };
+    ui.sheet.hidden = false;
+    sheetFocusables()[0]?.focus();
+  }
+
+  function closeSheet(restoreFocus = true) {
+    if (!sheetState) return;
+    const { itemId } = sheetState;
+    sheetState = null;
+    ui.sheet.hidden = true;
+    if (restoreFocus) ui.grid.querySelector(`[data-favorite-more="${CSS.escape(itemId)}"]`)?.focus();
+  }
+
+  function handleSheetAction(event) {
+    const target = event.target.closest("[data-sheet-action]");
+    if (!target || !sheetState) return;
+    const { itemId } = sheetState;
+    const action = target.dataset.sheetAction;
+    closeSheet(false);
+    if (action === "guide") openTripModal(itemId, "guide");
+    else if (action === "edit") openFavoriteModal(itemId);
+    else if (action === "delete") requestDelete(itemId);
+  }
+
+  // Keep the collection chips below the app's sticky header (its height changes with the viewport).
+  function trackStickyHeader() {
+    const header = document.querySelector("#main-app-container > header");
+    if (!header || typeof ResizeObserver !== "function") return;
+    const update = () => {
+      const sticky = ["sticky", "fixed"].includes(getComputedStyle(header).position);
+      document.body.style.setProperty("--fav-sticky-top", sticky ? `${Math.ceil(header.getBoundingClientRect().height)}px` : "0px");
+    };
+    new ResizeObserver(update).observe(header);
+    update();
+  }
+
+  function buildChrome() {
+    const fab = document.getElementById("favorite-fab");
+    if (fab) document.body.append(fab);
+    const sheet = document.createElement("div");
+    sheet.id = "favorite-more-sheet";
+    sheet.className = "favorite-sheet";
+    sheet.hidden = true;
+    sheet.innerHTML = `<div class="favorite-sheet-backdrop" data-sheet-close></div>
+      <div class="favorite-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="favorite-sheet-title">
+        <p class="favorite-sheet-title" id="favorite-sheet-title"></p>
+        <div class="favorite-sheet-list"></div>
+      </div>`;
+    const undo = document.createElement("div");
+    undo.id = "favorite-undo";
+    undo.className = "favorite-undo";
+    undo.setAttribute("role", "status");
+    undo.setAttribute("aria-live", "polite");
+    undo.hidden = true;
+    undo.innerHTML = '<span class="favorite-undo-text"></span><button type="button" data-favorite-undo>復原</button>';
+    document.body.append(sheet, undo);
+    Object.assign(ui, {
+      sheet,
+      sheetTitle: sheet.querySelector(".favorite-sheet-title"),
+      sheetList: sheet.querySelector(".favorite-sheet-list"),
+      undo,
+      undoText: undo.querySelector(".favorite-undo-text"),
+      undoButton: undo.querySelector("[data-favorite-undo]")
+    });
   }
 
   async function createCollection(event) {
@@ -708,12 +911,14 @@
     if (error) {
       state.collections = [];
       state.items = [];
-      setStatus(friendlyLoadError(error), true);
+      setStatus(friendlyLoadError(error), true, true);
       render();
       return;
     }
     state.collections = collectionsResult.data || [];
-    state.items = await Promise.all((itemsResult.data || []).map(resolvePrivateCover));
+    const loadedItems = (await finishStoredDelete(itemsResult.data || []))
+      .filter(item => item.id !== pendingDelete?.item.id);
+    state.items = await Promise.all(loadedItems.map(resolvePrivateCover));
     setStatus("私人收藏只對目前登入帳號可見。", false);
     render();
   }
@@ -790,6 +995,33 @@
 
   function bindEvents() {
     document.getElementById("favorite-add-btn")?.addEventListener("click", () => openFavoriteModal());
+    document.getElementById("favorite-fab")?.addEventListener("click", () => openFavoriteModal());
+    ui.sheetList.addEventListener("click", handleSheetAction);
+    ui.sheet.querySelector("[data-sheet-close]").addEventListener("click", () => closeSheet());
+    ui.undoButton.addEventListener("click", undoDelete);
+    document.addEventListener("keydown", event => {
+      if (!sheetState) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeSheet();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = sheetFocusables();
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    });
+    window.addEventListener("pagehide", () => commitPendingDelete());
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") commitPendingDelete();
+    });
     document.getElementById("favorite-collection-add")?.addEventListener("click", () => {
       if (!state.user) {
         showToast("請先登入帳號。", "error");
@@ -871,6 +1103,8 @@
     if (state.mounted || !document.getElementById("view-favorites")) return;
     state.mounted = true;
     cacheUi();
+    buildChrome();
+    trackStickyHeader();
     bindEvents();
     render();
     await refreshSession();
@@ -878,6 +1112,8 @@
       const nextUserId = session?.user?.id || null;
       if (nextUserId === state.user?.id) return;
       state.user = session?.user || null;
+      if (pendingDelete) commitPendingDelete();
+      closeSheet(false);
       state.collections = [];
       state.items = [];
       window.setTimeout(() => refreshSession(), 0);

@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="app-entry.css?v=v35">
   <link rel="stylesheet" href="assistant.css?v=v1">
   <link rel="stylesheet" href="mobile-viewport.css?v=v6">
+  <link rel="stylesheet" href="favorites-v2.css?v=v1">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/app-icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/app-icon.svg">
@@ -188,7 +189,7 @@
         </div>
 
         <button type="button" class="dashboard-favorites-entry glass" id="dashboard-favorites-open">
-          <span class="dashboard-favorites-icon">♡</span>
+          <span class="dashboard-favorites-icon"><svg class="fav-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg></span>
           <span>
             <small>SUPER COLLECTION</small>
             <strong>收藏日記</strong>
@@ -284,17 +285,17 @@
               <h1>收藏日記</h1>
               <p>把路上遇見的好地方先收好，排旅程時再一鍵放進 DAY 行程。</p>
             </div>
-            <button type="button" class="btn btn-primary" id="favorite-add-btn">＋ 新增收藏</button>
+            <button type="button" class="btn btn-primary" id="favorite-add-btn"><svg class="fav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>新增收藏</span></button>
           </header>
 
           <div class="favorites-toolbar glass">
             <div class="favorites-search-wrap">
-              <span aria-hidden="true">⌕</span>
-              <input type="search" id="favorite-search" placeholder="搜尋名稱、地區、標籤或備註">
+              <svg class="fav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input type="search" id="favorite-search" aria-label="搜尋收藏" placeholder="搜尋名稱、地區、標籤或備註">
             </div>
             <div class="favorites-view-switch" role="group" aria-label="切換收藏顯示方式">
-              <button type="button" class="is-active" data-favorite-view="gallery">▦ 圖卡</button>
-              <button type="button" data-favorite-view="list">☷ 清單</button>
+              <button type="button" class="is-active" data-favorite-view="gallery" aria-label="圖卡" title="圖卡"><svg class="fav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg><span class="favorite-view-label">圖卡</span></button>
+              <button type="button" data-favorite-view="list" aria-label="清單" title="清單"><svg class="fav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg><span class="favorite-view-label">清單</span></button>
             </div>
           </div>
 
@@ -302,7 +303,7 @@
             <aside class="favorites-collections glass">
               <div class="favorites-panel-title">
                 <div><span>整理分頁</span><strong>我的地區</strong></div>
-                <button type="button" id="favorite-collection-add" title="新增分頁">＋</button>
+                <button type="button" id="favorite-collection-add" title="新增分頁" aria-label="新增分頁"><svg class="fav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button>
               </div>
               <div id="favorite-collection-list" class="favorite-collection-list"></div>
             </aside>
@@ -319,6 +320,7 @@
               <div id="favorite-card-grid" class="favorite-card-grid" aria-live="polite"></div>
             </section>
           </div>
+          <button type="button" id="favorite-fab" class="favorite-fab" aria-label="新增收藏"><svg class="fav-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button>
         </div>
       </section>
 
@@ -2502,7 +2504,7 @@
   <script src="exchange-rate.js?v=v1"></script>
   <script src="media-uploader.js?v=v3"></script>
   <script src="app.js?v=v54"></script>
-  <script src="account-favorites.js?v=v10"></script>
+  <script src="account-favorites.js?v=v11"></script>
   <script src="assistant.js?v=v5"></script>
 </body>
 </html>

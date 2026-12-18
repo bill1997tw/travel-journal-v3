@@ -15,7 +15,7 @@ const assert=require("node:assert/strict");
     try {
       const v2=(route,key,body)=>request("",key,body,{url:"/api/v2/"+route});
       const button=fs.readFileSync("account-cloud.js","utf8").match(/<button [^>]*account-cloud-assistant[^>]*>[^<]+<\/button>/)[0];
-      const style=["index.css","cloud-sync.css","mobile-viewport.css","assistant.css"]
+      const style=["index.css","cloud-sync.css","mobile-viewport.css","assistant.css","favorites-v2.css"]
         .map(name=>fs.readFileSync(name,"utf8")).join("\n");
       for(const [width,height] of [[320,568],[390,844],[430,932],[1280,800]]){
         const page=await browser.newPage({viewport:{width,height},serviceWorkers:"block"});

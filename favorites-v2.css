@@ -1,0 +1,1087 @@
+/* 收藏日記 v2：薄荷貼紙票根風（規格 favorites-diary-spec-v2，2026-12-18）
+   Contrast values were measured with contrast.js; see the spec §3.1.
+   Scoped to the favorites view and its body-level sheet / undo bar. */
+
+#view-favorites,
+#favorite-more-sheet,
+#favorite-undo,
+#favorite-fab,
+#favorite-modal {
+  --fav-paper: #F3FAF6;
+  --fav-card: #FFFFFF;
+  --fav-stub: #E3F4EC;
+  --fav-ink: #1F2D2A;          /* card 14.31:1 */
+  --fav-ink-2: #4B5F58;        /* stub 5.99:1 */
+  --fav-mint-strong: #0E6E5A;  /* white text 6.18:1 */
+  --fav-on-mint: #FFFFFF;
+  --fav-mint-text: #0E6E5A;    /* stub 5.42:1 */
+  --fav-mint-line: #2E9C7F;    /* components only, 3.40:1 */
+  --fav-mint-deco: #5CC8A8;    /* decoration only, 2.04:1 */
+  --fav-rating: #8A5A00;       /* card 5.93:1 */
+  --fav-danger: #B42318;       /* card 6.57:1 */
+  --fav-toast: #1F2D2A;
+  --fav-on-toast: #FFFFFF;
+  --fav-toast-action: #7FE3C3; /* toast 9.32:1 */
+  --fav-touch: 44px;
+  --fav-shadow: 0 1px 2px rgba(31, 45, 42, 0.08), 0 4px 12px rgba(31, 45, 42, 0.06);
+  --fav-font: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --fav-num: "Outfit", "Noto Sans TC", system-ui, sans-serif;
+}
+
+[data-theme="dark"] #view-favorites,
+[data-theme="dark"] #favorite-more-sheet,
+[data-theme="dark"] #favorite-undo,
+[data-theme="dark"] #favorite-fab,
+[data-theme="dark"] #favorite-modal {
+  --fav-paper: #0E1A17;
+  --fav-card: #16251F;
+  --fav-stub: #1F3A31;         /* ink-2 6.47:1 */
+  --fav-ink: #E6F4EE;          /* card 14.06:1 */
+  --fav-ink-2: #A7C2B8;        /* card 8.38:1 */
+  --fav-mint-strong: #2DD4A7;
+  --fav-on-mint: #06201A;      /* 9.02:1 */
+  --fav-mint-text: #5EE0B9;    /* card 9.74:1 */
+  --fav-mint-line: #2E9C7F;    /* card 4.69:1 */
+  --fav-rating: #E7B65C;       /* card 8.53:1 */
+  --fav-danger: #F2B8B5;       /* card 9.33:1 */
+  --fav-toast: #7FE3C3;
+  --fav-on-toast: #1F2D2A;     /* 9.32:1 */
+  --fav-toast-action: #06201A; /* 11.13:1 */
+  --fav-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+/* ---------- Page ---------- */
+#view-favorites {
+  color: var(--fav-ink);
+  font-family: var(--fav-font);
+  background-color: var(--fav-paper);
+  background-image: radial-gradient(rgba(92, 200, 168, 0.25) 1px, transparent 1px);
+  background-size: 20px 20px;
+  border-radius: 16px;
+}
+
+#view-favorites .favorites-page-shell {
+  padding-bottom: 96px;
+}
+
+#view-favorites .glass {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+#view-favorites .sr-only,
+#view-favorites .favorite-view-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+#view-favorites .fav-icon {
+  flex: 0 0 auto;
+}
+
+/* Header: title only on phones (the floating button adds). */
+#view-favorites .favorites-hero {
+  align-items: center;
+  padding: 12px 16px 4px;
+  min-height: 56px;
+}
+
+#view-favorites .favorites-eyebrow,
+#view-favorites .favorites-hero p {
+  display: none;
+}
+
+#view-favorites .favorites-hero h1 {
+  margin: 0;
+  color: var(--fav-ink);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+#view-favorites #favorite-add-btn {
+  display: none;
+}
+
+/* ---------- Search + view switch ---------- */
+#view-favorites .favorites-toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+}
+
+#view-favorites .favorites-search-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1.5px solid rgba(46, 156, 127, 0.45);
+  border-radius: 12px;
+  background: var(--fav-card);
+  color: var(--fav-ink-2);
+}
+
+#view-favorites .favorites-search-wrap input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--fav-ink);
+  font: 400 16px/1.4 var(--fav-font);
+  outline: none;
+}
+
+#view-favorites .favorites-search-wrap input::placeholder {
+  color: var(--fav-ink-2);
+}
+
+#view-favorites .favorites-search-wrap:focus-within {
+  border-color: var(--fav-mint-line);
+}
+
+#view-favorites .favorites-view-switch {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+#view-favorites .favorites-view-switch button {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  height: 48px;
+  padding: 0 10px;
+  border: 1.5px solid rgba(46, 156, 127, 0.45);
+  border-radius: 12px;
+  background: var(--fav-card);
+  color: var(--fav-ink);
+  box-shadow: none;
+}
+
+#view-favorites .favorites-view-switch button.is-active {
+  border-color: var(--fav-mint-strong);
+  background: var(--fav-mint-strong);
+  color: var(--fav-on-mint);
+}
+
+/* ---------- Layout + sticky collection chips ---------- */
+#view-favorites .favorites-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+#view-favorites .favorites-collections {
+  position: sticky;
+  top: var(--fav-sticky-top, 0px);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 16px;
+  background: var(--fav-paper);
+  border-bottom: 1px solid var(--fav-stub);
+}
+
+#view-favorites .favorites-panel-title {
+  order: 2;
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+#view-favorites .favorites-panel-title > div {
+  display: none;
+}
+
+#view-favorites .favorites-panel-title button,
+#view-favorites #favorite-collection-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1.5px dashed var(--fav-mint-line);
+  border-radius: 999px;
+  background: var(--fav-card);
+  color: var(--fav-mint-text);
+}
+
+#view-favorites .favorite-collection-list {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 0;
+  scrollbar-width: none;
+}
+
+#view-favorites .favorite-collection-list::-webkit-scrollbar {
+  display: none;
+}
+
+#view-favorites .favorite-collection-button {
+  position: relative;
+  isolation: isolate;
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: var(--fav-ink);
+  font: 600 14px/1 var(--fav-font);
+  white-space: nowrap;
+  box-shadow: none;
+}
+
+/* The chip looks 36px tall; the button stays 44px tall for touch. */
+#view-favorites .favorite-collection-button::before {
+  content: "";
+  position: absolute;
+  inset: 4px 0;
+  z-index: -1;
+  border-radius: 999px;
+  background: var(--fav-stub);
+}
+
+#view-favorites .favorite-collection-button small {
+  color: var(--fav-mint-text);
+  font: 600 13px/1 var(--fav-num);
+  font-variant-numeric: tabular-nums;
+}
+
+#view-favorites .favorite-collection-button.is-active {
+  color: var(--fav-on-mint);
+}
+
+#view-favorites .favorite-collection-button.is-active::before {
+  background: var(--fav-mint-strong);
+}
+
+#view-favorites .favorite-collection-button.is-active small {
+  color: var(--fav-on-mint);
+}
+
+#view-favorites .favorites-content {
+  padding: 8px 16px 0;
+}
+
+#view-favorites .favorites-content-heading {
+  margin-bottom: 8px;
+}
+
+#view-favorites .favorites-content-heading span:first-child,
+#view-favorites .favorites-count {
+  color: var(--fav-ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#view-favorites .favorites-content-heading h2 {
+  color: var(--fav-ink);
+  font-size: 17px;
+}
+
+#view-favorites .favorites-count {
+  background: var(--fav-stub);
+}
+
+#view-favorites .favorites-status {
+  color: var(--fav-ink-2);
+  font-size: 13px;
+}
+
+#view-favorites .favorites-status[data-error="true"] {
+  color: var(--fav-danger);
+  background: none;
+  border: 0;
+}
+
+#view-favorites .favorite-retry {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1.5px solid var(--fav-danger);
+  border-radius: 12px;
+  background: var(--fav-card);
+  color: var(--fav-danger);
+  font-weight: 700;
+}
+
+/* ---------- Ticket cards ---------- */
+#view-favorites .favorite-card-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+#view-favorites .favorite-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 1px 2px rgba(31, 45, 42, 0.08)) drop-shadow(0 4px 12px rgba(31, 45, 42, 0.06));
+  transition: transform 150ms ease;
+}
+
+#view-favorites .favorite-card:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+#view-favorites .favorite-card-cover {
+  position: relative;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 16px 16px 0 0;
+  background: var(--fav-stub);
+}
+
+#view-favorites .favorite-card-cover:not(.has-cover) {
+  aspect-ratio: auto;
+  height: 120px;
+}
+
+#view-favorites .favorite-card:hover .favorite-card-cover img {
+  transform: none;
+}
+
+#view-favorites .ticket-cover-icon {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--fav-mint-line);
+}
+
+#view-favorites .favorite-cover-error {
+  color: var(--fav-ink);
+  background: var(--fav-stub);
+}
+
+/* Type sticker: tilted, white edge, paper colours stay the same in dark mode. */
+#view-favorites .favorite-card-kind {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 2px solid #FFFFFF;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  transform: rotate(-3deg);
+  box-shadow: 0 1px 2px rgba(31, 45, 42, 0.15);
+  backdrop-filter: none;
+}
+
+#view-favorites .sticker-mint, #view-favorites .favorite-tag-color-0, #favorite-modal .favorite-tag-color-0 { background: #D9F5E8; color: #0E6B55; }
+#view-favorites .sticker-peach, #view-favorites .favorite-tag-color-1, #favorite-modal .favorite-tag-color-1 { background: #FFE1D3; color: #8A3B12; }
+#view-favorites .sticker-lemon, #view-favorites .favorite-tag-color-3, #favorite-modal .favorite-tag-color-3 { background: #FFF1BF; color: #6B4E00; }
+#view-favorites .sticker-lilac, #view-favorites .favorite-tag-color-4, #favorite-modal .favorite-tag-color-4 { background: #ECE6FF; color: #5B3FA8; }
+#view-favorites .sticker-sky, #view-favorites .favorite-tag-color-2, #favorite-modal .favorite-tag-color-2 { background: #DDF0FF; color: #1E5A8A; }
+#view-favorites .sticker-pink, #view-favorites .favorite-tag-color-5, #favorite-modal .favorite-tag-color-5 { background: #FFE0EA; color: #9B2C55; }
+
+#view-favorites .ticket-tape {
+  position: absolute;
+  top: 6px;
+  right: 84px;
+  width: 40px;
+  height: 14px;
+  background: var(--fav-mint-deco);
+  opacity: 0.7;
+  transform: rotate(8deg);
+}
+
+#view-favorites .ticket-no {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--fav-card);
+  color: var(--fav-ink-2);
+  font: 600 12px/1.5 var(--fav-num);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+/* Perforation row: the half-circle notches are cut out with radial gradients. */
+#view-favorites .ticket-perforation {
+  position: relative;
+  flex: 0 0 auto;
+  height: 16px;
+  background:
+    radial-gradient(circle at 0 50%, transparent 8px, var(--fav-card) 8.5px) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% 50%, transparent 8px, var(--fav-card) 8.5px) right / 51% 100% no-repeat;
+}
+
+#view-favorites .ticket-perforation::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 14px;
+  right: 14px;
+  border-top: 1.5px dashed var(--fav-mint-line);
+}
+
+#view-favorites .favorite-card-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 16px 12px;
+  background: var(--fav-card);
+}
+
+#view-favorites .favorite-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+#view-favorites .favorite-card-location {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  color: var(--fav-ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#view-favorites .favorite-rating {
+  margin: 0;
+  color: var(--fav-rating);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#view-favorites .favorite-card h3 {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--fav-ink);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+#view-favorites .favorite-card-notes-static,
+#view-favorites .favorite-card-notes-preview,
+#view-favorites .favorite-card-notes-full {
+  margin: 0;
+  color: var(--fav-ink-2);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+#view-favorites .favorite-card-notes summary {
+  min-height: 44px;
+}
+
+#view-favorites .favorite-card-notes-toggle {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--fav-mint-text);
+  font-weight: 700;
+}
+
+#view-favorites .favorite-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#view-favorites .favorite-tag,
+#favorite-modal .favorite-tag {
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 2px solid #FFFFFF;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(31, 45, 42, 0.15);
+}
+
+/* Tag remove (edit form): looks 20px round, touch area 44×44. */
+#favorite-modal .favorite-tag button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -12px -12px -12px -6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+
+#favorite-modal .favorite-tag button svg {
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.75);
+}
+
+#favorite-modal #favorite-tag-list {
+  gap: 12px 8px;
+}
+
+/* Stub with the one primary action and the more button. */
+#view-favorites .favorite-card-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px;
+  gap: 8px;
+  margin-top: 0;
+  padding: 12px;
+  border-radius: 0 0 16px 16px;
+  background: var(--fav-stub);
+}
+
+#view-favorites .favorite-card-actions::before {
+  content: none;
+}
+
+#view-favorites .favorite-card-actions .favorite-add-trip {
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--fav-mint-strong);
+  color: var(--fav-on-mint);
+  font: 700 15px/1 var(--fav-font);
+  white-space: nowrap;
+}
+
+#view-favorites .favorite-card-actions .favorite-more {
+  width: 48px;
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1.5px solid rgba(46, 156, 127, 0.45);
+  border-radius: 12px;
+  background: var(--fav-card);
+  color: var(--fav-ink);
+}
+
+#view-favorites button:active,
+#favorite-fab:active,
+#favorite-more-sheet button:active,
+#favorite-undo button:active,
+#view-favorites .favorite-card:active {
+  transform: scale(0.98);
+}
+
+#view-favorites button[aria-disabled="true"],
+#view-favorites button:disabled {
+  opacity: 0.5;
+}
+
+/* List mode: 72px thumbnail, title, location and sticker, actions on the right. */
+#view-favorites .favorite-card-grid.is-list {
+  gap: 8px;
+}
+
+#view-favorites .favorite-card-grid.is-list .favorite-card {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "thumb title actions"
+    "thumb meta actions"
+    "thumb kind actions";
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 2px;
+  min-height: 88px;
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--fav-card);
+}
+
+#view-favorites .favorite-card-grid.is-list .favorite-card-cover,
+#view-favorites .favorite-card-grid.is-list .favorite-card-body,
+#view-favorites .favorite-card-grid.is-list .favorite-card-meta {
+  display: contents;
+}
+
+#view-favorites .favorite-card-grid.is-list .favorite-card-cover > img,
+#view-favorites .favorite-card-grid.is-list .ticket-cover-icon,
+#view-favorites .favorite-card-grid.is-list .favorite-cover-error {
+  grid-area: thumb;
+  position: static;
+  width: 72px;
+  height: 72px;
+  border-radius: 10px;
+  background: var(--fav-stub);
+  object-fit: cover;
+}
+
+#view-favorites .favorite-card-grid.is-list .favorite-cover-error {
+  display: none;
+}
+
+#view-favorites .favorite-card-grid.is-list .favorite-card h3 {
+  grid-area: title;
+  font-size: 15px;
+}
+
+#view-favorites .favorite-card-grid.is-list .favorite-card-location {
+  grid-area: meta;
+}
+
+#view-favorites .favorite-card-grid.is-list .favorite-card-kind {
+  grid-area: kind;
+  position: static;
+  justify-self: start;
+  padding: 2px 8px;
+  font-size: 12px;
+  transform: none;
+}
+
+#view-favorites .favorite-card-grid.is-list :is(.ticket-tape, .ticket-no, .ticket-perforation, .favorite-rating, .favorite-card-notes, .favorite-card-notes-static, .favorite-tags) {
+  display: none;
+}
+
+#view-favorites .favorite-card-grid.is-list .favorite-card-actions {
+  grid-area: actions;
+  grid-template-columns: 48px 48px;
+  padding: 0;
+  background: none;
+}
+
+#view-favorites .favorite-card-grid.is-list .favorite-add-trip {
+  width: 48px;
+  padding: 0;
+}
+
+#view-favorites .favorite-card-grid.is-list .favorite-add-trip span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+/* ---------- Empty, loading ---------- */
+#view-favorites .favorites-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 40px 16px;
+  border: 0;
+  background: none;
+  color: var(--fav-ink-2);
+  text-align: center;
+  font-size: 15px;
+}
+
+#view-favorites .favorites-empty strong {
+  color: var(--fav-ink);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+#view-favorites .favorite-empty-add {
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--fav-mint-strong);
+  color: var(--fav-on-mint);
+  font: 700 15px/1 var(--fav-font);
+}
+
+#view-favorites .favorite-skeleton {
+  display: grid;
+  grid-template-rows: 160px 18px 18px;
+  gap: 12px;
+  padding: 0 0 16px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--fav-card);
+  box-shadow: var(--fav-shadow);
+  animation: fav-pulse 1.2s ease-in-out infinite alternate;
+}
+
+#view-favorites .favorite-skeleton span {
+  margin: 0 16px;
+  border-radius: 8px;
+  background: var(--fav-stub);
+}
+
+#view-favorites .favorite-skeleton span:first-child {
+  margin: 0;
+  border-radius: 0;
+}
+
+@keyframes fav-pulse {
+  from { opacity: 1; }
+  to { opacity: 0.6; }
+}
+
+/* ---------- Floating add button ----------
+   Moved to <body> by account-favorites.js: .view-section.active keeps a transform,
+   which would anchor a fixed child to the section instead of the screen. */
+#favorite-fab.favorite-fab {
+  position: fixed;
+  right: 16px;
+  z-index: 9990;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fav-mint-strong);
+  color: var(--fav-on-mint);
+  box-shadow: 0 6px 16px rgba(14, 110, 90, 0.35);
+}
+
+body[data-current-view="favorites"] #favorite-fab {
+  display: inline-flex;
+}
+
+body.voyage-modal-scroll-locked #favorite-fab {
+  display: none;
+}
+
+/* Phones show the app's floating dock: sit above it, like the trips add button. */
+@media (max-width: 768px) {
+  #favorite-fab.favorite-fab {
+    bottom: var(--voyage-dock-clearance, calc(16px + env(safe-area-inset-bottom, 0px)));
+  }
+
+  body #favorite-undo {
+    bottom: calc(var(--voyage-dock-clearance, calc(16px + env(safe-area-inset-bottom, 0px))) + 56px + 8px);
+  }
+}
+
+/* ---------- Undo bar ---------- */
+#favorite-undo {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: calc(16px + 56px + 8px + env(safe-area-inset-bottom, 0px));
+  z-index: 10020;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 420px;
+  min-height: 48px;
+  margin: 0 auto;
+  padding: 2px 4px 2px 16px;
+  border-radius: 12px;
+  background: var(--fav-toast);
+  color: var(--fav-on-toast);
+  font: 600 15px/1.4 var(--fav-font);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  animation: fav-rise 150ms ease-out;
+}
+
+#favorite-undo[hidden] {
+  display: none;
+}
+
+#favorite-undo button {
+  flex: 0 0 auto;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--fav-toast-action);
+  font: 700 15px/1 var(--fav-font);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* ---------- More sheet ---------- */
+#favorite-more-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  font-family: var(--fav-font);
+}
+
+#favorite-more-sheet[hidden] {
+  display: none;
+}
+
+#favorite-more-sheet .favorite-sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 25, 22, 0.45);
+}
+
+#favorite-more-sheet .favorite-sheet-panel {
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  border-radius: 20px 20px 0 0;
+  background: var(--fav-card);
+  color: var(--fav-ink);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.2);
+  animation: fav-slide 250ms ease-out;
+}
+
+#favorite-more-sheet .favorite-sheet-title {
+  margin: 8px 4px;
+  overflow: hidden;
+  color: var(--fav-ink-2);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#favorite-more-sheet [data-sheet-action] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--fav-ink);
+  font: 500 16px/1.3 var(--fav-font);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+#favorite-more-sheet [data-sheet-action]:hover {
+  background: var(--fav-stub);
+}
+
+#favorite-more-sheet [data-sheet-action] svg {
+  width: 20px;
+  height: 20px;
+  color: var(--fav-mint-text);
+}
+
+#favorite-more-sheet .favorite-delete,
+#favorite-more-sheet .favorite-delete svg {
+  color: var(--fav-danger);
+}
+
+#favorite-more-sheet .favorite-sheet-divider {
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--fav-stub);
+}
+
+@keyframes fav-slide {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+@keyframes fav-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- Focus ---------- */
+#view-favorites :focus-visible,
+#favorite-more-sheet :focus-visible,
+#favorite-undo :focus-visible {
+  outline: 2px solid var(--fav-mint-line);
+  outline-offset: 2px;
+}
+
+/* ---------- Wider screens ---------- */
+@media (min-width: 768px) {
+  #view-favorites .favorite-card-grid:not(.is-list) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  #view-favorites #favorite-add-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--fav-mint-strong);
+    color: var(--fav-on-mint);
+  }
+
+  #view-favorites .favorites-hero p {
+    display: block;
+    color: var(--fav-ink-2);
+  }
+
+  #view-favorites .favorite-view-label {
+    position: static;
+    width: auto;
+    height: auto;
+    clip: auto;
+  }
+
+  #view-favorites .favorites-layout {
+    grid-template-columns: 240px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  #view-favorites .favorites-collections {
+    top: calc(var(--fav-sticky-top, 0px) + 16px);
+    flex-direction: column;
+    align-items: stretch;
+    border-bottom: 0;
+  }
+
+  #view-favorites .favorites-panel-title {
+    order: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  #view-favorites .favorites-panel-title > div {
+    display: block;
+    color: var(--fav-ink-2);
+  }
+
+  #view-favorites .favorite-collection-list {
+    flex-direction: column;
+    overflow: visible;
+  }
+
+  #view-favorites .favorite-collection-button {
+    justify-content: space-between;
+  }
+
+  #view-favorites .favorite-card-grid:not(.is-list) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  body[data-current-view] #favorite-fab {
+    display: none;
+  }
+
+  body #favorite-undo {
+    bottom: 24px;
+  }
+}
+
+@media (hover: none) {
+  #view-favorites .favorite-card:hover {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #view-favorites *,
+  #favorite-more-sheet *,
+  #favorite-undo,
+  #favorite-undo * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  #view-favorites button:active,
+  #favorite-more-sheet button:active,
+  #favorite-undo button:active,
+  #view-favorites .favorite-card:active {
+    transform: none;
+  }
+}
+
+/* index.css sets this colour with !important. */
+#view-favorites #favorite-count.favorites-count {
+  color: var(--fav-mint-text) !important;
+  background: var(--fav-stub);
+  font-weight: 600;
+}
+
+/* List mode on narrow phones: keep location and sticker on one line. */
+#view-favorites .favorite-card-grid.is-list .favorite-card-location,
+#view-favorites .favorite-card-grid.is-list .favorite-card-kind {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#view-favorites .favorite-card-grid.is-list .favorite-card-location {
+  display: block;
+}
+
+#view-favorites .favorite-card-grid.is-list .favorite-card-location .fav-icon {
+  vertical-align: -3px;
+  margin-right: 2px;
+}
+
+@media (max-width: 380px) {
+  #view-favorites .favorite-card-grid.is-list .favorite-card {
+    column-gap: 10px;
+  }
+
+  #view-favorites .favorite-card-grid.is-list .favorite-card-actions {
+    gap: 6px;
+  }
+}

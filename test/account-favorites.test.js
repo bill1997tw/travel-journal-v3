@@ -15,7 +15,7 @@ test("favorite journal has an account-level navigation view and editor", () => {
   assert.match(html, /id="view-favorites"/u);
   assert.match(html, /id="favorite-form"/u);
   assert.match(html, /id="favorite-collection-form"/u);
-  assert.match(html, /account-favorites\.js\?v=v10/u);
+  assert.match(html, /account-favorites\.js\?v=v11/u);
 });
 
 test("favorites load and write only through private account tables", () => {
@@ -54,13 +54,16 @@ test("favorite covers support private drag and drop uploads", () => {
 
 test("favorite card actions keep one clear primary action and relaxed utility rows", () => {
   assert.match(source, /class="favorite-add-trip"/u);
-  assert.match(source, /class="favorite-card-secondary-actions"/u);
-  assert.match(source, /class="favorite-source-link"/u);
-  assert.match(css, /\.favorite-card-actions\s*\{[\s\S]*display:\s*grid/u);
-  assert.match(css, /\.favorite-card-actions::before\s*\{[\s\S]*background:\s*var\(--border-color\)/u);
-  assert.match(css, /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/u);
-  assert.match(css, /\.favorite-card-secondary-actions \.favorite-source-link\s*\{[\s\S]*grid-column:\s*1 \/ -1/u);
-  assert.match(css, /\.favorite-card-actions \.favorite-add-trip\s*\{[\s\S]*min-height:\s*46px/u);
+  // v2 (spec 2026-12-18): the ticket stub keeps 加入行程 plus a 更多 menu; the rest lives in the sheet.
+  const v2css = fs.readFileSync(new URL("../favorites-v2.css", import.meta.url), "utf8");
+  assert.match(source, /class="favorite-card-actions ticket-stub"/u);
+  assert.match(source, /data-favorite-more=/u);
+  assert.match(source, /class="favorite-source-link" data-sheet-action="source"/u);
+  assert.match(source, /data-sheet-action="edit"/u);
+  assert.match(source, /class="favorite-delete" data-sheet-action="delete"/u);
+  assert.doesNotMatch(source, /favorite-card-secondary-actions/u);
+  assert.match(v2css, /\.favorite-card-actions\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\) 48px/u);
+  assert.match(v2css, /\.favorite-card-actions::before\s*\{[^}]*content:\s*none/u);
 });
 
 test("long favorite notes can be expanded and collapsed without losing content", () => {
@@ -104,6 +107,6 @@ test("private favorite covers are copied into durable guide snapshot assets", ()
 });
 
 test("favorite release invalidates offline shell", () => {
-  assert.match(sw, /voyage-book-shell-v103/u);
+  assert.match(sw, /voyage-book-shell-v104/u);
   assert.match(sw, /\.\/account-favorites\.js/u);
 });
