@@ -1,5 +1,22 @@
 # 悠遊小本本 Voyage Book｜工程交接
 
+## VB-20261216-01｜fa111bf 已合入 main（2026-12-18 01:23 台灣，Claude Code）
+
+- 老闆核准後 fast-forward 推送 main 5f9b6aa→fa111bf（force-with-lease 鎖舊值）。Vercel Git 自動正式部署 dpl_BeZ4eeuSn3QRuFFyGD9811trHa8u（ref main、sha fa111bf）READY；主要前端檔與 fa111bf 逐檔相同。v1/v2 仍 503 DISABLED，v2 金鑰 0。之後正式發佈回到正常 main 流程。
+
+## VB-20261216-01｜正式部署完成，v2 關閉（2026-12-18 01:12 台灣，Claude Code）
+
+- 正式 https://travel-journal-v3.vercel.app/ 部署 dpl_6Tr6MNGk9423sB4ayq5mkwQWhk1t，來源 fa111bf 的 git archive（Vercel CLI --prod）；回切點 dpl_FF8EYWGVWXqtinuiYPNuLWAXUfaa。遠端 main 仍 5f9b6aa，推 main 會自動部署舊版，合併需另核准。
+- 備份：免費方案無 PITR，手動 pg_dump（PG 17.12）至老闆電腦 C:\Users\User\voyage-prod-backups\20261218（不進 Git），本機拋棄式 PG 還原演練列數／政策／函式／Storage 紀錄全部一致（Vault 除外）。
+- Migration ①②③ 先在還原副本試跑，再依序套正式並寫 ledger（47→50）；既有收藏評分全 NULL，私有 schema 與函式 anon/authenticated 無權，收藏表授權不變。未建 runtime 登入／金鑰／pepper。
+- 驗證：靜態資產 200、正式 ref、主控台無錯誤；/api/v1、/api/v2 全回 503 DISABLED。待驗：老闆登入後收藏日記與評分畫面。正式 v2 啟用另案核准。
+
+## VB-20261216-01｜Claude Code 接手正式部署：BLOCKED（2026-12-18）
+
+- fa111bf 已在 origin/codex/voyage-ai-v1，工作樹乾淨；遠端 main 5f9b6aa。Vercel CLI 可登入；正式站現行部署 dpl_FF8EYWGVWXqtinuiYPNuLWAXUfaa（2026-10-13，回切點），新版未部署，/api/v2/openapi.json 404。
+- 以公開金鑰唯讀查 favorite_items.personal_rating 回 42703：三份 migration 未套用（② ③ 依賴 ①）。
+- 停止原因：備份／PITR／Storage／還原演練沒有證據；本工作階段沒有 Supabase 管理權限。網站在缺欄位時會隱藏評分，可只部署網站，但需老闆裁決。詳見 Notion「Claude Code 接手回報」。未套 migration、未部署、未開 v2、未建金鑰、未推 main。
+
 ## VB-20261216-01｜正式候選建置，待最終核准
 
 - 在原開發分支封存 BB 驗過的 JSONB／QA gateway 修正與正式建置。正式網站可建置，v2 預設關閉；正式 opt-in 使用獨立 Production 變數與 canonical host、專案／DB 綁定。正式 v1 不開放，QA gateway 繼續固定到隔離 Preview。管理中心不依賴正式 v1。
