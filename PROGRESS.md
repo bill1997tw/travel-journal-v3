@@ -1,5 +1,11 @@
 # 悠遊小本本 Voyage Book｜工程交接
 
+## VB-20261218-02｜正式 Connector 啟用前安全稽核（2026-12-18 Claude Code）
+
+- 以 Supabase 連接器唯讀稽核正式庫 SECURITY DEFINER 函式與 8 張無政策表，結果與風險分級見 Notion。正式權限未改。
+- 新增 supabase/migrations/20261218120000_security_definer_hardening.sql（只在物件存在時執行）：撤銷 4 個觸發器／事件觸發器函式對 public/anon/authenticated 的 EXECUTE；add_trip_member_by_email 禁止改動擁有者自己的成員列（修正前實測可把擁有者降成 viewer、旅程失去擁有者）。
+- 測試：test/sql/security-definer-hardening.sql（拋棄式 schema-only 還原＋合成帳號，全部 rollback）修正前 FAIL、修正後 PASS、migration 可重跑；npm test 316/316。待老闆核准才套 QA／正式。
+
 ## VB-20261218-02｜Phase 3 旅程／行程 API（2026-12-18，Claude Code）
 
 - 新 migration 20261218100000_voyage_v2_trips.sql（純新增，接在 20261218090000 之後）：v2_keys 允許「行程金鑰」（collection 為 null、trips 1–20、scopes trips:read／itinerary:write），舊收藏金鑰約束原樣保留；RLS 綁定的 v2_trip_role／v2_trip_document／v2_trip_save（透過網站自己的 save_trip_document：revision 檢查、can_edit_trip、change log、realtime）。
