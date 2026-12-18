@@ -57,7 +57,7 @@
     const readOnlyManager=location.hostname!=="travel-journal-v3.vercel.app";
     async function appendWriteControls() {
       const endpoint="/api/v2/management";
-      const {keys}=await call(undefined,endpoint);
+      const {keys,tripsEnabled}=await call(undefined,endpoint);
       const {data:collections,error}=await client.from("favorite_collections")
         .select("id,name").eq("user_id",userId).order("name");
       if (!dialog.open) return;
@@ -96,8 +96,46 @@
           secret.select();
         }catch(e){failed(e);create.disabled=false}
       };
+      let tripRows=[];
+      if(tripsEnabled){
+        const {data,error:tripError}=await client.from("trips").select("id,title").is("archived_at",null).order("title");
+        if(!dialog.open)return;
+        if(tripError)throw Error("無法載入雲端旅程。");
+        tripRows=data||[];
+        const tripForm=element("form");
+        tripForm.append(element("h4",readOnlyManager?"行程編輯（隔離測試）":"行程編輯"),
+          element("p","每把金鑰最多 20 趟旅程，有效 24 小時；寫入需要您是旅程擁有者或編輯者，且每次都要本人批准預覽。不支援刪除。"));
+        const tripBoxes=tripRows.map(trip=>{
+          const wrap=element("label",trip.title||trip.id.slice(0,8)),box=element("input",null,{type:"checkbox",value:trip.id});
+          wrap.append(box);tripForm.append(wrap);return box;
+        });
+        const tripScopes=[["trips:read","讀取行程"],["itinerary:write","提出行程新增／編輯／排序"]].map(([scope,label])=>{
+          const wrap=element("label",label),box=element("input",null,{type:"checkbox",value:scope});
+          wrap.append(box);tripForm.append(wrap);return box;
+        });
+        const tripCreate=element("button","建立 24 小時行程金鑰",{className:"btn btn-primary"});
+        tripForm.append(tripCreate);
+        tripForm.onsubmit=async e=>{
+          e.preventDefault();
+          const trips=tripBoxes.filter(b=>b.checked).map(b=>b.value),scopes=tripScopes.filter(b=>b.checked).map(b=>b.value);
+          if(!trips.length||!scopes.length)return failed(Error("請選擇旅程與權限。"));
+          if(!window.confirm("確定授權這些旅程？金鑰只會顯示一次。"))return;
+          tripCreate.disabled=true;
+          try{
+            const {key}=await call({action:"create",trips,scopes},endpoint);
+            if(!dialog.open)return;
+            const secret=element("textarea",null,{value:key,readOnly:true,rows:4,className:"form-input"});
+            secret.setAttribute("aria-label","一次性顯示行程金鑰");
+            const done=element("button","已安全保存，隱藏金鑰",{className:"btn btn-primary"});
+            done.onclick=()=>{secret.value="";section.replaceChildren();load().catch(failed)};
+            section.replaceChildren(secret,done);
+            secret.select();
+          }catch(e){failed(e);tripCreate.disabled=false}
+        };
+        section.append(tripForm);
+      }
       for(const k of keys){
-        const row=element("p","金鑰 "+k.id.slice(0,8)+" · "+k.scopes.join("、")+" · "+date(k.expires_at));
+        const row=element("p","金鑰 "+k.id.slice(0,8)+" · "+(k.trips?.length?k.trips.length+" 趟旅程 · ":"")+k.scopes.join("、")+" · "+date(k.expires_at));
         if(k.revoked_at)row.append(" · 已撤銷");
         else if(Date.parse(k.expires_at)>Date.now()){
           const revoke=element("button","撤銷收藏金鑰",{className:"btn btn-secondary"});
@@ -135,7 +173,12 @@
               result.replaceChildren(element("p","已批准。請通知助理提交這份預覽。"));
             }catch(e){failed(e);approve.disabled=false}
           };
-          result.append(element("p","收藏資料夾："+title),detail,approve);
+          if(proposed.trip){
+            const name=tripRows.find(t=>t.id===proposed.trip)?.title||proposed.preview.title||proposed.trip;
+            const list=element("ul");
+            for(const line of proposed.preview.summary||[])list.append(element("li",line));
+            result.append(element("p","旅程："+name+"（以 revision "+proposed.preview.revision+" 為基準）"),list,detail,approve);
+          }else result.append(element("p","收藏資料夾："+title),detail,approve);
         }catch(e){failed(e)}finally{reviewButton.disabled=false}
       };
       section.append(review);

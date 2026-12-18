@@ -42,8 +42,10 @@ function preview(env) {
       env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_URL || env.CRON_SECRET ||
       env.CONNECTOR_V2_PRODUCTION || Object.keys(env).some(k=>k.startsWith(PROD_PREFIX)&&env[k]) ||
       !validPool(dsn,ref)) return null;
-  return {origin:"https://"+VERCEL_URL,ref,dsn,pepper,publishable,
-    v2Enabled:env.CONNECTOR_V2_QA==="enabled"&&ref==="agbetfwlvfqrkdkkvyoz"&&
-      VERCEL_PROJECT_ID==="prj_KuemqHfJVNmRCEhw55xQITxRMBeP"};
+  const v2Enabled=env.CONNECTOR_V2_QA==="enabled"&&ref==="agbetfwlvfqrkdkkvyoz"&&
+    VERCEL_PROJECT_ID==="prj_KuemqHfJVNmRCEhw55xQITxRMBeP";
+  // Phase 3 trip/itinerary routes: QA-only opt-in; production has no switch until separately approved.
+  return {origin:"https://"+VERCEL_URL,ref,dsn,pepper,publishable,v2Enabled,
+    tripsEnabled:v2Enabled&&env.CONNECTOR_V2_TRIPS_QA==="enabled"};
 }
 module.exports={preview,production,productionSite,LIVE_REF};

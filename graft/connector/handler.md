@@ -14,7 +14,7 @@
 - read · function · L62-L84 — async function read(q,ctx,route,query,key)
 - page · function · L72-L72 — page = rows
 - maintenance · function · L87-L95 — async function maintenance({transaction,maintenanceSecret,headers,method,url,requestId})
-- createHandler · function · L97-L210 — function createHandler({transaction,verify,pepper,origin,v2Enabled=false,v1Enabled=true,requiredHost,productionMode=false, maintenanceSecret,retentionGuard=productionMode})
+- createHandler · function · L97-L210 — function createHandler({transaction,verify,pepper,origin,v2Enabled=false,v1Enabled=true,requiredHost,productionMode=false, maintenanceSecret,retentionGuard=productionMode,tripsEnabled=false})
 - send · function · L106-L110 — send = ({status,body})
 - hash · function · L155-L155 — hash=str
 - run · function · L165-L192 — run=async q

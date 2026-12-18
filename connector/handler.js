@@ -95,7 +95,7 @@ async function maintenance({transaction,maintenanceSecret,headers,method,url,req
 }
 
 function createHandler({transaction,verify,pepper,origin,v2Enabled=false,v1Enabled=true,requiredHost,productionMode=false,
-  maintenanceSecret,retentionGuard=productionMode}) {
+  maintenanceSecret,retentionGuard=productionMode,tripsEnabled=false}) {
   return async function handle(req,res) {
     const requestId=randomUUID();
     res.setHeader("X-Request-Id",requestId);
@@ -137,13 +137,13 @@ function createHandler({transaction,verify,pepper,origin,v2Enabled=false,v1Enabl
       if (!transaction || !pepper || pepper.length<32) return send(error(503,"DISABLED"));
       if(url.pathname.startsWith("/api/v2/")) {
         if(!v2Enabled)return send(error(503,"DISABLED"));
-        if(path==="/openapi.json"&&method==="GET"&&!url.search)return send(ok(require("./v2-contract").v2Spec(origin,{productionMode})));
+        if(path==="/openapi.json"&&method==="GET"&&!url.search)return send(ok(require("./v2-contract").v2Spec(origin,{productionMode,tripsEnabled})));
         if(path==="/maintenance"){
           try { return send(await maintenance({transaction,maintenanceSecret,headers,method,url,requestId})); }
           catch { console.error("connector_maintenance_failed",requestId); return send(error(503,"UNAVAILABLE")); }
         }
         return send(await v2({transaction,verify,origin,take,hash:str=>digest(pepper,str),req,path,
-          query:url.searchParams,requestId,retentionGuard}));
+          query:url.searchParams,requestId,retentionGuard,tripsEnabled}));
       }
       if(!v1Enabled)return send(error(503,"DISABLED"));
       if (path==="/openapi.json" && method==="GET" && !url.search) return send(ok(spec(origin)));

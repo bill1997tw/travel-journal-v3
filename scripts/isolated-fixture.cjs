@@ -20,7 +20,32 @@ async function fixture({v2Enabled=false,parameterEncoder=(_sql,params)=>params,h
     create table trips(id uuid primary key,title text,destination text,start_date date,end_date date,
       base_currency text default 'TWD',archived_at timestamptz);
     create table trip_members(trip_id uuid,user_id uuid,role text);
-    create table trip_documents(trip_id uuid,state jsonb);
+    create table trip_documents(trip_id uuid,state jsonb,schema_version int not null default 1,
+      revision bigint not null default 0,updated_by uuid);
+    create table trip_change_log(trip_id uuid,actor_id uuid,revision bigint,action text);
+    -- Mirrors travel-bill-platform 202607230004 (revision-checked website save).
+    create function can_edit_trip(tid uuid) returns boolean language sql stable security definer set search_path=public as
+      $$ select exists(select 1 from trip_members where trip_id=tid and user_id=auth.uid() and role in ('owner','editor')) $$;
+    create function save_trip_document(target_trip_id uuid,expected_revision bigint,next_schema_version int,
+      next_state jsonb,change_action text default 'update') returns trip_documents
+    language plpgsql security definer set search_path=public as $$
+    declare saved trip_documents;
+    begin
+      if auth.uid() is null then raise exception using errcode='42501',message='authentication_required'; end if;
+      if not can_edit_trip(target_trip_id) then raise exception using errcode='42501',message='trip_edit_forbidden'; end if;
+      if next_state is null or jsonb_typeof(next_state)<>'object' then raise exception using errcode='22023'; end if;
+      update trip_documents set state=next_state,schema_version=next_schema_version,revision=revision+1,updated_by=auth.uid()
+        where trip_id=target_trip_id and revision=expected_revision returning * into saved;
+      if saved.trip_id is null then
+        if not exists(select 1 from trip_documents where trip_id=target_trip_id) then
+          raise exception using errcode='P0002',message='trip_document_not_found'; end if;
+        raise exception using errcode='P0001',message='trip_revision_conflict';
+      end if;
+      insert into trip_change_log values(target_trip_id,auth.uid(),saved.revision,change_action);
+      return saved;
+    end $$;
+    revoke all on function save_trip_document(uuid,bigint,int,jsonb,text) from public;
+    grant execute on function save_trip_document(uuid,bigint,int,jsonb,text) to authenticated;
     create table favorite_collections(id uuid primary key,user_id uuid,unique(id,user_id));
     create table favorite_items(id uuid primary key,user_id uuid,title text check(length(title)<=120),kind text default 'place',
       location text default '', tags text[] default '{}', notes text,source_url text default '',updated_at timestamptz default now(),

@@ -3,6 +3,7 @@ const {randomUUID,randomBytes,timingSafeEqual}=require("node:crypto");
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const id=x=>typeof x==="string"&&uuid.test(x);
 const scopes=["favorites:read","favorites:write","rating:write"];
+const {createTripKey,tripOperation,tripsAccessible,isTripPath}=require("./v2-trips");
 const reply=(status,code)=>({status,body:{error:code}});
 const ok=body=>({status:200,body});
 const invalid=()=>reply(400,"INVALID_REQUEST");
@@ -54,12 +55,13 @@ async function maintain(q,requestId) {
   return row.result;
 }
 
-async function management(q,ctx,actor,method,body) {
+async function management(q,ctx,actor,method,body,tripsEnabled) {
   if(method==="GET"){
-    const keys=await q("select id,collection,scopes,created_at,expires_at,revoked_at from voyage_private.v2_keys where account=$1 order by created_at desc limit 100",[actor]);
-    return ok({keys,retention:await retention(q)});
+    const keys=await q("select id,collection,trips,scopes,created_at,expires_at,revoked_at from voyage_private.v2_keys where account=$1 order by created_at desc limit 100",[actor]);
+    return ok({keys,retention:await retention(q),tripsEnabled});
   }
   if(method!=="POST"||!object(body))return invalid();
+  if(body.action==="create"&&"trips" in body)return tripsEnabled?createTripKey(q,ctx,actor,body):invalid();
   if(body.action==="create") {
     if(!exact(body,["action","collection","scopes"])||!id(body.collection)||!Array.isArray(body.scopes)||
        body.scopes.length<1||body.scopes.length>3||new Set(body.scopes).size!==body.scopes.length||
@@ -79,13 +81,14 @@ async function management(q,ctx,actor,method,body) {
   }
   // The website session reviews the immutable content. A connector key can do neither.
   if(["review","approve"].includes(body.action)&&exact(body,["action","previewId","digest"])&&id(body.previewId)){
-    const [p]=await q(`select p.id,p.payload,p.digest,p.approved_at,k.id as key_id,k.collection
+    const [p]=await q(`select p.id,p.payload,p.digest,p.approved_at,k.id as key_id,k.collection,k.trips
       from voyage_private.v2_previews p join voyage_private.v2_keys k on k.id=p.key_id
       where p.id=$1 and k.account=$2 and k.revoked_at is null and k.expires_at>now()
         and p.expires_at>now() and p.result is null for update of k,p`,[body.previewId,actor]);
-    if(!p||!await owns(q,p.collection))return missing();
+    if(!p)return missing();
+    if(p.collection?!await owns(q,p.collection):!(tripsEnabled&&await tripsAccessible(q,[p.payload.trip],true)))return missing();
     ctx.keyId=p.key_id;
-    if(body.action==="review")return ok({id:p.id,collection:p.collection,preview:p.payload,digest:p.digest});
+    if(body.action==="review")return ok({id:p.id,collection:p.collection,trip:p.payload.trip??null,preview:p.payload,digest:p.digest});
     if(body.digest!==p.digest)return conflict();
     await q("update voyage_private.v2_previews set approved_at=now() where id=$1",[p.id]);
     return ok({approved:true});
@@ -169,7 +172,7 @@ async function operation(q,key,ctx,method,path,query,body) {
   return ok({previewId,digest,duplicates});
 }
 
-async function v2({transaction,verify,origin,take,hash,req,path,query,requestId=null,retentionGuard=false}) {
+async function v2({transaction,verify,origin,take,hash,req,path,query,requestId=null,retentionGuard=false,tripsEnabled=false}) {
   const {headers,method,body}=req;
   const manage=path==="/management";
   if(!["GET","POST","PATCH"].includes(method))return reply(405,"METHOD");
@@ -183,7 +186,7 @@ async function v2({transaction,verify,origin,take,hash,req,path,query,requestId=
   }
   const ctx={hash,keyId:null,account:actor};
   const audit=(q,status)=>q("insert into voyage_private.v2_events(key_id,account,operation,status,request_id) values($1,$2,$3,$4,$5)",
-    [ctx.keyId,ctx.account,manage?"management":path==="/favorite-imports/commit"?"commit":method==="GET"?"read":"preview",status,requestId]);
+    [ctx.keyId,ctx.account,manage?"management":["/favorite-imports/commit","/trip-changes/commit"].includes(path)?"commit":method==="GET"?"read":"preview",status,requestId]);
   try{
     return await transaction(async q=>{
       const run=async()=>{
@@ -193,7 +196,7 @@ async function v2({transaction,verify,origin,take,hash,req,path,query,requestId=
           if(!await take(q,"v2:manage:"+actor,30))return limited();
           if(!await active(q,actor))return denial();
           await prune(q);
-          return management(q,ctx,actor,method,body);
+          return management(q,ctx,actor,method,body,tripsEnabled);
         }
         const token=headers["x-api-key"];
         if(typeof token!=="string"||!/^vb2_.{36}_[\w-]{43}$/.test(token)||!id(token.slice(4,40)))return denial();
@@ -205,9 +208,14 @@ async function v2({transaction,verify,origin,take,hash,req,path,query,requestId=
         const write=method!=="GET";
         if(!await take(q,"v2:"+methodGroup(write)+key.id,write?10:60))return limited();
         if(!await take(q,"v2:account:"+key.account,120))return limited();
-        if(!await active(q,key.account)||!await owns(q,key.collection))return denial();
+        if(!await active(q,key.account))return denial();
+        const tripKey=!key.collection;
+        if(tripKey&&!tripsEnabled)return denial();
+        if(!tripKey&&!await owns(q,key.collection))return denial();
         // Fail closed: no external writes unless scheduled retention is demonstrably running.
         if(write&&retentionGuard&&!(await retention(q)).fresh)return reply(503,"RETENTION_UNVERIFIED");
+        if(isTripPath(path))return tripKey?tripOperation(q,key,ctx,method,path,query,body):reply(403,"SCOPE_REQUIRED");
+        if(tripKey)return reply(403,"SCOPE_REQUIRED");
         return operation(q,key,ctx,method,path,query,body);
       };
       const result=await run();

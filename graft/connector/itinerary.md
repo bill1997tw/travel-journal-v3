@@ -1,0 +1,26 @@
+# connector/itinerary.js
+
+- object · function · L13-L13 — object=x
+- exact · function · L14-L14 — exact=(x,allowed,required=[])
+- str · function · L15-L15 — str=v
+- arr · function · L16-L16 — arr=v
+- Invalid · class · L18-L18 — class Invalid extends Error
+- fail · function · L19-L19 — fail=()
+- text · function · L21-L26 — function text(v,max,{required=false}={})
+- url · function · L27-L32 — function url(v)
+- bool · function · L33-L33 — bool=v
+- oneOf · function · L34-L34 — oneOf=(v,list)
+- values · function · L49-L54 — function values(kind,input,creating)
+- root · function · L56-L59 — function root(state)
+- dayNumber · function · L60-L60 — dayNumber=(d,i)
+- project · function · L62-L80 — function project(state)
+- spot · function · L65-L66 — spot=s
+- position · function · L90-L90 — position=v
+- day · function · L91-L91 — day=v
+- ref · function · L92-L92 — ref=v
+- resolve · function · L93-L116 — function resolve(operations,{now=()=>Date.now(),uuid=randomUUID,small=()=>randomInt(1000)}={})
+- ensureDay · function · L118-L129 — function ensureDay(trip,n,create)
+- findItem · function · L130-L137 — function findItem(trip,id)
+- insert · function · L138-L138 — insert=(list,value,at)
+- stamp · function · L139-L139 — stamp=()
+- apply · function · L142-L196 — function apply(state,resolved)

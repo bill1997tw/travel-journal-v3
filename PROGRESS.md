@@ -1,5 +1,15 @@
 # 悠遊小本本 Voyage Book｜工程交接
 
+## VB-20261218-02｜Phase 3 旅程／行程 API（2026-12-18，Claude Code）
+
+- 新 migration 20261218100000_voyage_v2_trips.sql（純新增，接在 20261218090000 之後）：v2_keys 允許「行程金鑰」（collection 為 null、trips 1–20、scopes trips:read／itinerary:write），舊收藏金鑰約束原樣保留；RLS 綁定的 v2_trip_role／v2_trip_document／v2_trip_save（透過網站自己的 save_trip_document：revision 檢查、can_edit_trip、change log、realtime）。
+- connector/itinerary.js：白名單投影（不回 ledger、票券、還款、content、儲存路徑）＋11 種決定性操作（新增／修改／移動天數、景點、備案、攻略、待辦、打包；不支援刪除），預覽時配 id，提交時重放。
+- connector/v2-trips.js：GET /trips、GET /trips/{id}/plan、POST /trips/{id}/change-previews、POST /trip-changes/commit；每次呼叫重查成員與編輯權；revision 變動 409；冪等重送；網站審核顯示旅程名稱與中文摘要。
+- 開關：tripsEnabled 預設關；只有 QA 的 CONNECTOR_V2_TRIPS_QA=enabled 能開；正式沒有開關（需另核准）。OpenAPI 僅在開啟時多 4 個操作；QA v2 gateway 已放行固定路徑與方法。
+- 網站：assistant.js 管理頁新增「行程編輯」金鑰（僅 tripsEnabled 時顯示）、審核顯示摘要；assistant.js?v=v4、shell v102。
+- 測試：新增 test/connector-v2-trips.test.js 10 案例＋gateway 1 案例；全站 316/316；Chrome 管理頁 4 尺寸 PASS（430 走完行程金鑰→預覽→網站批准→提交）；手機回歸 PASS。文件 docs/connector-trips.md（Muse 使用規則、BB 驗收表、待裁決）。
+- 未做：QA／正式都未套 migration、未部署、未開旗標。
+
 ## VB-20261218-02｜Phase 2 正式啟用前置（2026-12-18，Claude Code 接手 Codex）
 
 - 接手核對：原工作樹 C:\Users\User\.codex\worktrees\voyage-ai-v1\travel-journal-v3，HEAD＝origin/main＝origin/codex/voyage-ai-v1＝fa111bf；唯一未提交為上次部署紀錄（已提交 d947f65）。基準 npm test 299/299。

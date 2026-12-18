@@ -24,7 +24,59 @@ function operation(operationId,scope,summary,response,request,parameters){
       429:{...error("Rate limited"),headers:{"Retry-After":{schema:{type:"integer"}}}},503:error("Disabled or unavailable")}};
 }
 const id={in:"path",name:"id",required:true,schema:uuid};
-function v2Spec(origin,{productionMode=false}={}){
+const s=(maxLength,extra={})=>({type:"string",maxLength,...extra});
+const time=s(13,{pattern:"^((?:[01]\\d|2[0-3]):[0-5]\\d( - (?:[01]\\d|2[0-3]):[0-5]\\d)?)?$"});
+const itemFields={title:s(200,{minLength:1}),time,timeType:{type:"string",enum:["fixed","estimated","unset"]},
+  type:{type:"string",enum:["sight","food","hotel","bike","train","flight","other"]},address:s(300),
+  mapsUrl:s(2000),hours:s(120),highlight:{type:"boolean"}};
+const spotFields={name:s(120,{minLength:1}),subtype:s(60),address:s(300),hours:s(120),price:s(60),mapsUrl:s(2000)};
+const guideFields={title:s(120,{minLength:1}),kind:{type:"string",enum:["image","video","link","note"]},description:s(2000),
+  url:s(2000),region:s(60),dayLabel:s(40),tags:{type:"array",maxItems:12,items:s(30,{minLength:1})}};
+const listFields={name:s(120,{minLength:1}),date:s(40),category:s(40),checked:{type:"boolean"}};
+const ref=s(80,{minLength:1});
+const day={type:"integer",minimum:1,maximum:366};
+const pos={type:"integer",minimum:0,maximum:500};
+const op=(name,properties,required)=>object({op:{type:"string",enum:[name]},...properties},["op",...required]);
+const partial=fieldsSchema=>({...object(fieldsSchema),minProperties:1});
+const tripOperations={type:"array",minItems:1,maxItems:50,description:"Applied in order as one atomic change. Deleting is not supported.",
+  items:{oneOf:[
+    op("addDay",{date:s(40),theme:s(160)},[]),
+    op("updateDay",{day,fields:partial({date:s(40),theme:s(160)})},["day","fields"]),
+    op("addItem",{day,position:pos,item:object(itemFields,["title"])},["day","item"]),
+    op("updateItem",{itemId:ref,fields:partial(itemFields)},["itemId","fields"]),
+    op("moveItem",{itemId:ref,toDay:day,position:pos},["itemId","toDay"]),
+    op("addAlternative",{group:{type:"string",enum:["sights","restaurants"]},spot:object(spotFields,["name"])},["group","spot"]),
+    op("updateAlternative",{group:{type:"string",enum:["sights","restaurants"]},spotId:ref,fields:partial(spotFields)},["group","spotId","fields"]),
+    op("addGuide",{guide:object(guideFields,["title"])},["guide"]),
+    op("updateGuide",{guideId:ref,fields:partial(guideFields)},["guideId","fields"]),
+    op("addListItem",{list:{type:"string",enum:["todo","packing"]},item:object(listFields,["name"])},["list","item"]),
+    op("updateListItem",{list:{type:"string",enum:["todo","packing"]},itemId:ref,fields:partial(listFields)},["list","itemId","fields"])
+  ]}};
+const looseObject={type:"object"};
+const tripSummary=object({id:uuid,title:{type:"string"},destination:{type:"string",nullable:true},
+  start_date:{type:"string",nullable:true},end_date:{type:"string",nullable:true},role:{type:"string"},writable:{type:"boolean"}});
+const plan_=object({trip:uuid,role:{type:"string"},revision:{type:"integer"},days:{type:"array",items:looseObject},
+  alternatives:looseObject,guides:{type:"array",items:looseObject},todo:{type:"array",items:looseObject},
+  packing:{type:"array",items:looseObject}});
+function tripPaths(){
+  return {
+    "/trips":{get:operation("listAuthorizedTrips","trips:read",
+      "List the trips this key is authorized for. Ask the user to choose when more than one could match; never guess.",
+      object({trips:{type:"array",items:tripSummary}},["trips"]))},
+    "/trips/{id}/plan":{get:operation("getTripPlan","trips:read",
+      "Read days, items, alternatives, guides and lists with the document revision",plan_,null,[id])},
+    "/trips/{id}/change-previews":{post:operation("previewTripChanges","itinerary:write",
+      "Preview an atomic itinerary change against the current revision; nothing is written",
+      object({previewId:uuid,digest:{type:"string"},summary:{type:"array",items:{type:"string"}},operations:{type:"array",items:looseObject}},
+        ["previewId","digest","summary","operations"]),
+      object({revision:{type:"integer",minimum:0},operations:tripOperations},["revision","operations"]),[id])},
+    "/trip-changes/commit":{post:operation("commitTripChanges","itinerary:write",
+      "Commit the exact website-approved preview; 409 if the trip changed since the preview. Retry with the same idempotency key.",
+      object({trip:uuid,revision:{type:"integer"}},["trip","revision"]),
+      object({previewId:uuid,idempotencyKey:uuid},["previewId","idempotencyKey"]))}
+  };
+}
+function v2Spec(origin,{productionMode=false,tripsEnabled=false}={}){
   return {openapi:"3.0.3",info:{title:productionMode?"Voyage Book – Collection Connector":"Voyage Book QA – Collection Connector",version:"2.0.0",
     description:(productionMode?"Production access requires an enabled deployment and a scoped collection key.":"Only the isolated QA deployment supports this API.")+" Every write requires a verified website owner to approve the exact preview before commit."},
     servers:[{url:origin+"/api/v2"}],security:[{ApiKey:[]}],
@@ -45,7 +97,8 @@ function v2Spec(origin,{productionMode=false}={}){
       "/favorite-imports/preview":{post:operation("previewFavoritesBatch","favorites:write","Preview an atomic batch",plan,batch)},
       "/favorite-imports/commit":{post:operation("commitFavoritePreview","the permission used to create the preview",
         "Commit the exact approved preview; retry with the same idempotency key",
-        object({ids:{type:"array",items:uuid}},["ids"]),object({previewId:uuid,idempotencyKey:uuid},["previewId","idempotencyKey"]))}
+        object({ids:{type:"array",items:uuid}},["ids"]),object({previewId:uuid,idempotencyKey:uuid},["previewId","idempotencyKey"]))},
+      ...(tripsEnabled?tripPaths():{})
     }};
 }
 module.exports={v2Spec};

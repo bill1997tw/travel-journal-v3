@@ -7,11 +7,16 @@ const id="[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 const keyPattern=new RegExp("^vb2_"+id+"_[A-Za-z0-9_-]{43}$");
 const pageId=new RegExp("^"+id+"$");
 const patchPath=new RegExp("^/api/v2/favorites/"+id+"(?:/rating)?$");
+// Phase 3 trip routes: the pinned QA deployment answers 503/403 unless CONNECTOR_V2_TRIPS_QA is on.
+const tripPlan=new RegExp("^/api/v2/trips/"+id+"/plan$");
+const tripPreview=new RegExp("^/api/v2/trips/"+id+"/change-previews$");
 const paths=new Map([
   ["/api/v2/favorites",["GET","POST"]],
   ["/api/v2/favorites/duplicates:check",["POST"]],
   ["/api/v2/favorite-imports/preview",["POST"]],
   ["/api/v2/favorite-imports/commit",["POST"]],
+  ["/api/v2/trips",["GET"]],
+  ["/api/v2/trip-changes/commit",["POST"]],
   ["/openapi.json",["GET"]],
   ["/api/v2/openapi.json",["GET"]]
 ]);
@@ -41,7 +46,8 @@ function createGateway({origin,upstream,oidc,fetcher=fetch}) {
   return async function handle(req) {
     if(origin!==gatewayOrigin||upstream!==pinnedQA)return fail(503,"DISABLED");
     const {pathname,searchParams}=new URL(req.url);
-    const methods=paths.get(pathname)||(patchPath.test(pathname)?["PATCH"]:null);
+    const methods=paths.get(pathname)||(patchPath.test(pathname)?["PATCH"]:
+      tripPlan.test(pathname)?["GET"]:tripPreview.test(pathname)?["POST"]:null);
     if(!methods)return fail(404,"NOT_FOUND");
     const method=req.method;
     if(!methods.includes(method))return fail(405,"METHOD");
@@ -52,7 +58,7 @@ function createGateway({origin,upstream,oidc,fetcher=fetch}) {
          (name==="after"&&pageId.test(value))))return fail(400,"INVALID_REQUEST");
       dest.searchParams.set(name,value);
     }
-    if(pathname.endsWith("/openapi.json"))return Response.json(v2Spec(origin),{headers});
+    if(pathname.endsWith("/openapi.json"))return Response.json(v2Spec(origin,{tripsEnabled:true}),{headers});
     const key=req.headers.get("x-api-key");
     if(!key||!keyPattern.test(key))return fail(401,"UNAUTHORIZED");
     let body;

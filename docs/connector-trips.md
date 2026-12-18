@@ -1,0 +1,42 @@
+# Trip & Itinerary Connector (Phase 3) — QA handoff
+
+Status: implemented and tested on disposable PGlite data only. **Not** enabled in any deployment. Production has no switch for these routes; enabling them there needs a separate owner approval and a code change. QA needs migration `20261218100000_voyage_v2_trips.sql` (after `20261218090000_voyage_v2_retention.sql`) and `CONNECTOR_V2_TRIPS_QA=enabled` on the pinned QA Preview.
+
+## Model (same guarantees as Phase 2 favorites)
+
+- **Separate trip keys**: issued only from the verified website session (Management → 行程編輯). 1–20 explicitly chosen trips, scopes `trips:read` and/or `itinerary:write`, 24 hours, shown once. A trip key cannot touch favorites and a favorites key cannot touch trips. Existing v1/v2 keys gain nothing.
+- **Membership re-checked on every call** through RLS-bound functions (`v2_trip_role`). Writes require the caller to be owner/editor of the trip at preview, review and commit time; losing access returns 404/403.
+- **Exact approval**: `POST /trips/{id}/change-previews` validates the whole batch (1–50 operations) against the current document revision, assigns ids, and stores nothing in the trip. The owner reviews the human summary + exact operations in the website and approves; only then `POST /trip-changes/commit` applies them.
+- **No overwrite**: commit re-reads the document; if the revision changed since the preview (website edit, another member, another commit), it returns 409 and the assistant must make a new preview. The save goes through the website's own `save_trip_document` (revision check, `can_edit_trip`, change log, realtime refresh).
+- **Idempotent**: retry commit with the same `idempotencyKey`; a different key for a committed preview is 409.
+- **Allowlisted fields only**: reads return days/items (time, title, type, address, maps link, hours, highlight), alternatives (備案), guides (攻略庫), to-do and packing lists. Never ledger, tickets, repayment details, media storage paths or the free-text item `content`.
+- **No deletion** of days, items, alternatives, guides or list rows. Supported: addDay, updateDay, addItem, updateItem, moveItem (re-order or change day), addAlternative, updateAlternative, addGuide, updateGuide, addListItem, updateListItem (incl. checking off).
+- Audit (`v2_events` with request ID), rate limits (10 writes/min/key), retention guard and `no-store` apply unchanged.
+
+## Assistant (Muse) usage rules
+
+1. Never hard-code a trip name. Call `GET /trips` first. If zero trips match the user's words, say so; if more than one could match, list the candidates and ask. Do not guess.
+2. Call `GET /trips/{id}/plan` and use its `revision` and item ids. Build one preview per user request; show the returned `summary` to the user and give them the `previewId` to approve on the website.
+3. After the user approves, commit with a fresh UUID `idempotencyKey`; on network error retry with the same key. On 409, re-read the plan and make a new preview; never retry blindly.
+
+## BB QA checklist (after QA migration + flag)
+
+| Case | Expected |
+| --- | --- |
+| Key for a viewer-only trip with itinerary:write | 403 TRIP_EDIT_REQUIRED |
+| GET /trips with a 2-trip key | only those 2 trips |
+| GET /trips/{other}/plan | 404 |
+| Plan contains no ticket URLs, ledger, repayment, notes content | PASS by inspection |
+| Preview → commit without approval | 409 |
+| Approve in website → commit → replay same key | 200, identical body |
+| Edit the trip in the website, then commit an older approved preview | 409, website edit kept |
+| 51 operations / unknown op / delete attempt / `javascript:` link | 400, no preview stored |
+| Remove BB from trip, then plan/commit | 404 |
+| Favorites key on /trips, trip key on /favorites | 403 |
+| Revoke key, retry | 401 |
+
+## Decisions recorded for owner review (implemented conservatively, adjustable)
+
+- Editors (not only owners) may issue write keys for shared trips — mirrors the website's edit permission. Other members see the change after approval.
+- Item free-text `content` is excluded from both read and write (may contain booking references).
+- No delete operations.
