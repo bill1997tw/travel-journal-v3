@@ -1,6 +1,6 @@
 # Trip & Itinerary Connector (Phase 3) — QA handoff
 
-Status: **enabled in isolated QA only** (2026-12-18). QA Supabase `agbetfwlvfqrkdkkvyoz` has `20261218090000_voyage_v2_retention.sql` and `20261218100000_voyage_v2_trips.sql`; QA Preview `voyage-book-muse-zgn8rvep2` (dpl_DsBbnGHfRtWVaBDZkdTUtSB9nQN8) runs with `CONNECTOR_V2_QA` and `CONNECTOR_V2_TRIPS_QA` on; the public QA gateway `https://voyage-book-muse-v2-gateway.vercel.app/api/v2` is pinned to it. Production has no switch for these routes; enabling them there needs a separate owner approval and a code change. BB remote acceptance is pending.
+Status: **enabled in isolated QA only** (2026-12-18). QA Supabase `agbetfwlvfqrkdkkvyoz` has `20261218090000_voyage_v2_retention.sql` and `20261218100000_voyage_v2_trips.sql`; QA Preview `voyage-book-muse-qxo2j1psf` (dpl_3FzmvLGxmKC6Egm25pbMGRf86DER) runs with `CONNECTOR_V2_QA` and `CONNECTOR_V2_TRIPS_QA` on; the public QA gateway `https://voyage-book-muse-v2-gateway.vercel.app/api/v2` is pinned to it. Production has no switch for these routes; enabling them there needs a separate owner approval and a code change. BB remote acceptance is pending.
 
 ## Model (same guarantees as Phase 2 favorites)
 
