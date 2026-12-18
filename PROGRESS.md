@@ -4,7 +4,8 @@
 
 - 以 Supabase 連接器唯讀稽核正式庫 SECURITY DEFINER 函式與 8 張無政策表，結果與風險分級見 Notion。正式權限未改。
 - 新增 supabase/migrations/20261218120000_security_definer_hardening.sql（只在物件存在時執行）：撤銷 4 個觸發器／事件觸發器函式對 public/anon/authenticated 的 EXECUTE；add_trip_member_by_email 禁止改動擁有者自己的成員列（修正前實測可把擁有者降成 viewer、旅程失去擁有者）。
-- 測試：test/sql/security-definer-hardening.sql（拋棄式 schema-only 還原＋合成帳號，全部 rollback）修正前 FAIL、修正後 PASS、migration 可重跑；npm test 316/316。待老闆核准才套 QA／正式。
+- 測試：test/sql/security-definer-hardening.sql（拋棄式 schema-only 還原＋合成帳號，全部 rollback）修正前 FAIL、修正後 PASS、migration 可重跑；npm test 316/316。
+- 老闆核准後已套 QA（紀錄 20261218101341，合成帳號實測後回滾、無殘留）：觸發器函式 API 不可執行、擁有者自降被擋、註冊／建旅程／加成員／免登入分享正常。正式庫待核准。
 
 ## VB-20261218-02｜Phase 3 旅程／行程 API（2026-12-18，Claude Code）
 
