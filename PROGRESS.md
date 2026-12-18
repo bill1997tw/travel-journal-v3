@@ -1,5 +1,13 @@
 # 悠遊小本本 Voyage Book｜工程交接
 
+## VB-20261218-02｜Phase 3 隔離 QA 驗收準備（2026-12-18 21:00 Claude Code）
+
+- 核對：HEAD 477db80＝遠端；公開 QA gateway OpenAPI 與 v2Spec(gateway,{tripsEnabled:true}) 逐字相同（2.0.0、10 路徑 11 操作）；gateway 別名＝4we8t8dvc，釘 zgn8rvep2（最新 QA Preview，網站程式＝HEAD）。
+- QA 資料（只看數量）：3 帳號（2 個 example.com 隔離帳號 A 有 2 趟、B 有 1 趟；1 個 gmail 不用）、4 趟旅程、0 共享、0 行程金鑰。
+- 修正過時文件：docs/connector-trips.md 狀態改為「只在隔離 QA 啟用」；本檔兩處「未套／未部署」加註已過時。
+- 發現：管理頁行程金鑰撤銷鈕文字仍為「撤銷收藏金鑰」（純文字，需重部署才修）。BB 建議 QA add_trip_member_by_email 的 anon 權限與正式對齊（需核准）。
+- 待：老闆依 Notion 步驟用 A 建 K1、B 建 K2（T1，可編輯）→ BB 跑 13 項（清單、404、409 未批准、批准後 200＋同 ID 重送、另一 ID 409、舊版本 409、降為僅查看 403、移除 404、撤銷 401）。未重部署、未推 main、未動正式。
+
 ## VB-20261218-02｜QA v2 上線（2026-12-18 Claude Code，老闆核准）
 
 - QA Supabase（agbetfwlvfqrkdkkvyoz）已套 20261218090000 retention（紀錄 20261218112812）與 20261218100000 trips（紀錄 20261218112826）。驗證：v2_maintain／v2_trip_* 只 voyage_connector 可執行、anon/authenticated 否；v2_trip_* 擁有者 voyage_projection、其 CREATE 已收回；既有 1 把收藏金鑰通過新約束。
@@ -22,7 +30,7 @@
 - 開關：tripsEnabled 預設關；只有 QA 的 CONNECTOR_V2_TRIPS_QA=enabled 能開；正式沒有開關（需另核准）。OpenAPI 僅在開啟時多 4 個操作；QA v2 gateway 已放行固定路徑與方法。
 - 網站：assistant.js 管理頁新增「行程編輯」金鑰（僅 tripsEnabled 時顯示）、審核顯示摘要；assistant.js?v=v4、shell v102。
 - 測試：新增 test/connector-v2-trips.test.js 10 案例＋gateway 1 案例；全站 316/316；Chrome 管理頁 4 尺寸 PASS（430 走完行程金鑰→預覽→網站批准→提交）；手機回歸 PASS。文件 docs/connector-trips.md（Muse 使用規則、BB 驗收表、待裁決）。
-- 未做：QA／正式都未套 migration、未部署、未開旗標。
+- 未做（當時）：QA／正式都未套 migration、未部署、未開旗標。→ 已過時：QA 已於 2026-12-18 套用並部署，見上方「QA v2 上線」；正式仍未做。
 
 ## VB-20261218-02｜Phase 2 正式啟用前置（2026-12-18，Claude Code 接手 Codex）
 
@@ -33,7 +41,7 @@
 - 追蹤：所有回應加 X-Request-Id，v2 稽核每列寫入同一 request_id（成功、403、401 皆驗）。
 - 文件：docs/connector-release-gate.md 新增「Production v2 activation runbook」（runtime 登入 SQL 範本與驗證、正式環境變數、首次清理、BB smoke、費用、回切）；connector-v2.md 更新。Graft build 增量刷新（還原 Graft 自動加入的 .gitignore /graft/ 與 .ignore，避免地圖被忽略）。
 - 測試：新增 test/connector-v2-retention.test.js 6 案例；全站 305/305。
-- 未做／待核准：QA 與正式都未套 20261218090000（本工作階段無 Supabase 存取）；未部署 QA Preview（新程式需先有此 migration）；未建 runtime 登入、pepper、未設正式變數、未啟用 v2。
+- 未做／待核准（當時）：QA 與正式都未套 20261218090000（本工作階段無 Supabase 存取）；未部署 QA Preview（新程式需先有此 migration）→ QA 部分已於 2026-12-18 完成；未建 runtime 登入、pepper、未設正式變數、未啟用 v2。
 
 ## VB-20261216-01｜fa111bf 已合入 main（2026-12-18 01:23 台灣，Claude Code）
 
