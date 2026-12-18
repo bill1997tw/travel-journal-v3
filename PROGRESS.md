@@ -1,5 +1,13 @@
 # 悠遊小本本 Voyage Book｜工程交接
 
+## VB-20261218-02｜收藏日記 v2 實作（2026-12-18 晚，Claude Code）
+
+- 照規格 v2 實作（commit e445141）：新檔 favorites-v2.css（薄荷色票、深色模式、貼紙、票根打孔線與半圓缺口、44px 觸控、focus 外框、減少動態）；account-favorites.js v11（卡片只留「加入行程」＋「⋯ 更多」底部選單；刪除改為先刪、5 秒內可復原，離開頁面或下一次刪除即確定，關閉分頁未送出者下次載入補刪（localStorage，只限同帳號），失敗放回原處；空狀態、載入骨架、錯誤重試；浮動新增鈕移到 body 並避開手機 dock；分頁晶片 sticky 在 app 標頭下方；評分改 --fav-rating，移除 #a66b05）；index.html 與 tag-chips.js 文字圖示改 SVG；scripts/preview.cjs 打包清單加入新 CSS；shell v104。
+- 測試先行：test/favorites-v2-behavior.test.js（jsdom＋假 Supabase，10 案例：卡片按鈕、選單順序與 Esc 焦點、復原、5 秒送出、連續刪除、pagehide、失敗放回、跨分頁補刪、他人紀錄忽略、FAB）與 favorites-v2-style.test.js（7 案例）；更新 account-favorites / connector-ui 測試為新結構。npm test 334/334；test:browser 320/390/430/1280 PASS。
+- 瀏覽器實測（本機假資料，僅 scratch）：390 與 360 全部按鈕 ≥44×44、無橫向捲動、晶片與按鈕不換行；晶片捲動後固定在標頭下；FAB 在 dock 上方；復原列在 FAB 上方 8px；深色模式計算色與規格一致。截圖：C:\Users\User\Documents\bb-office\deliverables\2026-12-18\favorites-v2-screens\（13 張，假資料）。
+- QA Preview 重新部署 dpl_9PuMoyRHZG6HKnCwHnfqozutiC25（voyage-book-muse-q0nhsyscr）；gateway 改釘 q0nhsyscr 並部署 2i8oozxbb（commit de85c99）：OpenAPI 與程式逐字相同 10 路徑 11 操作，授權行為不變。
+- 未做／未驗：1280 實際畫面（瀏覽器面板隱藏）、iPhone 實機安全區、真實帳號收藏讀取；編輯表單本身仍為舊暖色（規格必改未含）；app 全域標頭在 390 佔 176px，使一畫面約 1 張卡（非收藏頁範圍）。Phase 4 service 接線因 5 小時額度剩 26% 未開工。
+
 ## VB-20261218-02｜QA 安全對齊＋撤銷按鈕文字（2026-12-18 22:00 Claude Code，老闆核准 QA 重新部署）
 
 - 測試先行：test/sql/add-member-grants.sql 在 QA 修正前 FAIL（anon 可執行，只靠函式內 authentication_required 擋），套 20261218130000_add_member_grants（撤銷 public/anon，authenticated 保留，service_role 不動；QA 紀錄 20261218132347）後 PASS：擁有者加成員 OK、自降 owner_role_reserved、未登入 42501 permission denied；整筆回滾、0 殘留。正式庫本來就只有 authenticated，未套。

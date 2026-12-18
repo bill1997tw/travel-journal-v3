@@ -10,3 +10,4 @@
 - then · method · L33-L46 — then(resolve,reject)
 - rating · function · L49-L49 — rating=async()
 - $ · function · L53-L53 — $=id
+- openEdit · function · L55-L55 — openEdit=()
