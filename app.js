@@ -480,7 +480,33 @@ function getLastMobileTrip() {
   return localStorage.getItem(LAST_MOBILE_TRIP_KEY);
 }
 
+// Remember the open trip, tab and DAY on this device (workspace-memory.js).
+function rememberWorkspaceState() {
+  if (!activeTripId) return;
+  window.VoyageWorkspaceMemory?.save(localStorage, {
+    tripId: activeTripId,
+    tab: activeWorkspaceTab,
+    day: activeItineraryDay
+  });
+}
+
+// Reopen the remembered trip at its tab and DAY. Returns false (caller shows the list)
+// when nothing is remembered or the trip is no longer in this account's list.
+function restoreWorkspaceState() {
+  const saved = window.VoyageWorkspaceMemory?.load(localStorage, trips);
+  if (!saved) return false;
+  enterWorkspace(saved.tripId);
+  if (activeTripId !== saved.tripId) return false;
+  activeItineraryDay = saved.day;
+  switchWorkspaceTab(saved.tab);
+  return true;
+}
+
 function applyInitialView() {
+  if (restoreWorkspaceState()) {
+    window.scrollTo(0, 0);
+    return;
+  }
   if (isMobileViewport()) {
     const rememberedTripId = getLastMobileTrip();
     if (rememberedTripId && trips.some(trip => trip.id === rememberedTripId)) {
@@ -1021,6 +1047,8 @@ function setupEventListeners() {
       } else {
         targetView = elem.getAttribute("data-view");
       }
+      // 從其他頁回「我的旅程」：回到上次的旅程、分頁與 DAY（已在列表時維持列表）。
+      if (targetView === "trips" && !activeTripId && currentPrimaryView !== "trips" && restoreWorkspaceState()) return;
       switchView(targetView);
     });
   });
@@ -1100,6 +1128,7 @@ function setupEventListeners() {
 
   // Workspace 返回按鈕
   document.getElementById("workspace-back-btn").addEventListener("click", () => {
+    window.VoyageWorkspaceMemory?.clear(localStorage);
     switchView("trips");
   });
 
@@ -2012,6 +2041,7 @@ function switchWorkspaceTab(tabId) {
   } else if (tabId === "vouchers") {
     renderWorkspaceVouchers();
   }
+  rememberWorkspaceState();
 }
 
 
@@ -2763,6 +2793,7 @@ function renderDesktopItineraryJump(daysCount) {
 function renderWorkspaceItinerary() {
   const trip = trips.find(t => t.id === activeTripId);
   if (!trip) return;
+  rememberWorkspaceState();
   refreshItineraryUndoButton();
 
   const iti = trip.itinerary;

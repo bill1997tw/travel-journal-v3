@@ -1,5 +1,11 @@
 # 悠遊小本本 Voyage Book｜工程交接
 
+## 老闆品味回饋批次｜旅程狀態記憶（2026-12-18 深夜，Claude Code，額度中止）
+
+- 完成 1b 旅程狀態記憶：新檔 workspace-memory.js（localStorage key voyage_workspace_state_v1，只存本機、不改資料庫）。記住旅程＋功能分頁＋DAY；從其他頁點「我的旅程」或重新整理，回到該旅程該分頁該 DAY；已刪除／無權限旅程不恢復並清除紀錄；旅程內返回鈕改名「所有旅程」，點了清除記憶回列表。未動既有未儲存表單防遺失機制。app.js v55、shell v105。
+- 測試先行：test/workspace-memory.test.js 6 案例（先 0/6 失敗，實作後 6/6）。全站 npm test 340/340。
+- 未做：1a 清單頁手機版面、2 主題預覽（5 小時額度剩 12%，低於 15% 門檻）；本批未瀏覽器實測、未重新部署 QA（QA 仍為 q0nhsyscr）。
+
 ## VB-20261218-02｜收藏日記 v2 實作（2026-12-18 晚，Claude Code）
 
 - 照規格 v2 實作（commit e445141）：新檔 favorites-v2.css（薄荷色票、深色模式、貼紙、票根打孔線與半圓缺口、44px 觸控、focus 外框、減少動態）；account-favorites.js v11（卡片只留「加入行程」＋「⋯ 更多」底部選單；刪除改為先刪、5 秒內可復原，離開頁面或下一次刪除即確定，關閉分頁未送出者下次載入補刪（localStorage，只限同帳號），失敗放回原處；空狀態、載入骨架、錯誤重試；浮動新增鈕移到 body 並避開手機 dock；分頁晶片 sticky 在 app 標頭下方；評分改 --fav-rating，移除 #a66b05）；index.html 與 tag-chips.js 文字圖示改 SVG；scripts/preview.cjs 打包清單加入新 CSS；shell v104。
