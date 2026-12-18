@@ -138,9 +138,10 @@
         const row=element("p","金鑰 "+k.id.slice(0,8)+" · "+(k.trips?.length?k.trips.length+" 趟旅程 · ":"")+k.scopes.join("、")+" · "+date(k.expires_at));
         if(k.revoked_at)row.append(" · 已撤銷");
         else if(Date.parse(k.expires_at)>Date.now()){
-          const revoke=element("button","撤銷收藏金鑰",{className:"btn btn-secondary"});
+          const kind=k.trips?.length?"行程":"收藏";
+          const revoke=element("button","撤銷"+kind+"金鑰",{className:"btn btn-secondary"});
           revoke.onclick=async()=>{
-            if(!window.confirm("確定撤銷這把收藏金鑰？"))return;
+            if(!window.confirm("確定撤銷這把"+kind+"金鑰？"))return;
             revoke.disabled=true;
             try{await call({action:"revoke",id:k.id},endpoint);await load()}catch(e){failed(e);revoke.disabled=false}
           };
