@@ -1091,6 +1091,18 @@ function setupEventListeners() {
 
   // 主題切換
   document.getElementById("theme-toggle-btn").addEventListener("click", toggleTheme);
+  const appearance = document.getElementById("appearance-settings");
+  document.addEventListener("click", event => {
+    if (event.target.closest("[data-open-appearance]") && !appearance.open) {
+      appearance.showModal();
+    }
+  });
+  appearance.addEventListener("change", event => {
+    if (event.target.name === "voyage-palette" && VoyagePalette.preview(event.target.value)) {
+      try { localStorage.setItem("voyage_palette_v1", event.target.value); } catch {}
+    }
+    if (event.target.id === "appearance-dark") toggleTheme();
+  });
   window.addEventListener("resize", refreshResponsiveShell);
   const mobileDock = document.querySelector(".mobile-floating-dock");
   if (mobileDock && typeof ResizeObserver === "function") {
@@ -1580,20 +1592,24 @@ function switchView(viewName) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-// Palette previews are transient and independent of the saved light/dark mode.
+const DEFAULT_PALETTE = "classic";
 window.VoyagePalette = Object.freeze({
   preview(name) {
     if (!["classic", "minimal", "mint", "japan"].includes(name)) return false;
     document.documentElement.dataset.palette = name;
+    document.querySelector(`input[name="voyage-palette"][value="${name}"]`).checked = true;
     return true;
   },
   reset() {
-    delete document.documentElement.dataset.palette;
+    this.preview(DEFAULT_PALETTE);
   }
 });
 
 // --- 主題切換 (日夜模式) ---
 function setupTheme() {
+  let palette;
+  try { palette = localStorage.getItem("voyage_palette_v1"); } catch {}
+  if (!VoyagePalette.preview(palette)) VoyagePalette.reset();
   const currentTheme = localStorage.getItem("theme") || "light";
   document.documentElement.setAttribute("data-theme", currentTheme);
   updateThemeIcons(currentTheme);
@@ -1605,10 +1621,13 @@ function toggleTheme() {
   document.documentElement.setAttribute("data-theme", newTheme);
   localStorage.setItem("theme", newTheme);
   updateThemeIcons(newTheme);
-  showToast(`已切換為 ${newTheme === 'dark' ? '星空模式' : '日光模式'}`, "info");
+  if (!document.getElementById("appearance-settings").open) {
+    showToast(`已切換為 ${newTheme === 'dark' ? '星空模式' : '日光模式'}`, "info");
+  }
 }
 
 function updateThemeIcons(theme) {
+  document.getElementById("appearance-dark").checked = theme === "dark";
   const sunIcon = document.querySelector(".sun-icon");
   const moonIcon = document.querySelector(".moon-icon");
   if (theme === "dark") {

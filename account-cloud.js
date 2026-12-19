@@ -2407,6 +2407,7 @@
         <div class="account-cloud-safety">
           本機與雲端資料分開保護；雲端旅程只會在您確認後封存，並可由 Owner 復原。
         </div>
+        <button type="button" class="btn btn-secondary appearance-trigger" data-open-appearance>外觀設定</button>
         <form class="account-cloud-auth">
           <label>
             Email

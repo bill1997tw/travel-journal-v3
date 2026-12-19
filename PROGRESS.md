@@ -1,5 +1,11 @@
 # 悠遊小本本 Voyage Book｜工程交接
 
+## VB-20261218-02｜四主題全站與設定（2026-12-19）
+
+- 帳號設定可即時切換經典旅遊手帳、極簡旅行、薄荷手帳、日系旅行日記。本機保存，初次預設經典，原有深色模式獨立。共用色票用於全站元件及收藏。票根齒孔、紙膠帶、編號與貼紙樣式由 token 控制。
+- 主要小字配色與按鈕 token 對比 4.5:1。Chrome 依四款、明暗、320/360/390/430/1280 驗各頁水平溢出、切換、重整與設定控制尺寸。40 組驗收用虛構旅程與收藏。截圖在 Windows Documents/Voyage-Book/VB-20261218-02-Themes。
+- HTML、SW 同步更新，shell v109。AI 契約、操作與資料存取未改。npm ci、341/341、Chrome Connector、手機版面、清單、離線訪客通過。未測實機與有效金鑰。
+
 ## VB-20261218-02｜四主題骨架（2026-12-19）
 
 - QA 固定在 3ee4447、gateway 釘選 commit b1bc1c6。後續骨架只推開發分支。index.css 沿用樣張四組品牌色與紙色，暗色先用暫定色。app.js 的 window.VoyagePalette.preview(name) 接受 classic、minimal、mint、japan，reset() 移除預覽。未設預設、未持久化、不改既有日夜模式或各頁。CSS v54、app v57、shell v108，無 AI API 或資料庫異動。

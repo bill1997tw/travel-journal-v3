@@ -11,17 +11,16 @@ const tagChips = read("tag-chips.js");
 const favoritesView = html.slice(html.indexOf('<section id="view-favorites"'), html.indexOf("<!-- ================= 2. 我的旅程列表視圖"));
 
 test("favorites v2 stylesheet is loaded after index.css and cached offline", () => {
-  assert.ok(html.indexOf("favorites-v2.css?v=v1") > html.indexOf("index.css?v="), "loaded after index.css");
-  assert.match(sw, /"\.\/favorites-v2\.css\?v=v1"/u);
+  assert.ok(html.indexOf("favorites-v2.css?v=v2") > html.indexOf("index.css?v="), "loaded after index.css");
+  assert.match(sw, /"\.\/favorites-v2\.css\?v=v2"/u);
   assert.match(html, /account-favorites\.js\?v=v11/u);
   assert.match(sw, /account-favorites\.js\?v=v11/u);
 });
 
-test("mint palette tokens match the measured spec values (light and dark)", () => {
-  for (const value of ["#F3FAF6", "#E3F4EC", "#1F2D2A", "#4B5F58", "#0E6E5A", "#2E9C7F", "#5CC8A8", "#8A5A00", "#B42318", "#7FE3C3"]) {
-    assert.match(css, new RegExp(value, "iu"), value);
+test("favorite surfaces and text use the shared theme tokens", () => {
+  for (const token of ["bg-primary", "bg-card", "text-primary", "text-secondary", "primary-button", "primary-ink"]) {
+    assert.ok(css.includes("var(--" + token + ")"), token);
   }
-  assert.match(css, /\[data-theme="dark"\] #view-favorites[\s\S]*#0E1A17[\s\S]*#2DD4A7[\s\S]*#06201A/iu);
   for (const [bg, fg] of [["#D9F5E8", "#0E6B55"], ["#FFE1D3", "#8A3B12"], ["#FFF1BF", "#6B4E00"], ["#ECE6FF", "#5B3FA8"], ["#DDF0FF", "#1E5A8A"], ["#FFE0EA", "#9B2C55"]]) {
     assert.match(css, new RegExp(`${bg}[\\s\\S]{0,60}${fg}`, "iu"), `${bg}/${fg}`);
   }
@@ -59,7 +58,7 @@ test("touch targets, sticky chips, safe-area FAB, focus ring and reduced motion 
 test("ticket stub: perforation, side notches and a tilted sticker", () => {
   assert.match(css, /\.ticket-perforation::before\s*\{[^}]*dashed/u);
   assert.match(css, /radial-gradient\(circle at 0 /u);
-  assert.match(css, /\.favorite-card-kind\s*\{[^}]*rotate\(-3deg\)/u);
+  assert.match(css, /\.favorite-card-kind\s*\{[^}]*rotate\(var\(--sticker-angle\)\)/u);
 });
 
 test("favorites view has the floating add button, undo region and empty state action", () => {

@@ -7,21 +7,21 @@
 #favorite-undo,
 #favorite-fab,
 #favorite-modal {
-  --fav-paper: #F3FAF6;
-  --fav-card: #FFFFFF;
-  --fav-stub: #E3F4EC;
-  --fav-ink: #1F2D2A;          /* card 14.31:1 */
-  --fav-ink-2: #4B5F58;        /* stub 5.99:1 */
-  --fav-mint-strong: #0E6E5A;  /* white text 6.18:1 */
-  --fav-on-mint: #FFFFFF;
-  --fav-mint-text: #0E6E5A;    /* stub 5.42:1 */
-  --fav-mint-line: #2E9C7F;    /* components only, 3.40:1 */
-  --fav-mint-deco: #5CC8A8;    /* decoration only, 2.04:1 */
-  --fav-rating: #8A5A00;       /* card 5.93:1 */
-  --fav-danger: #B42318;       /* card 6.57:1 */
-  --fav-toast: #1F2D2A;
-  --fav-on-toast: #FFFFFF;
-  --fav-toast-action: #7FE3C3; /* toast 9.32:1 */
+  --fav-paper: var(--bg-primary);
+  --fav-card: var(--bg-card);
+  --fav-stub: var(--badge-bg);
+  --fav-ink: var(--text-primary);
+  --fav-ink-2: var(--text-secondary);
+  --fav-mint-strong: var(--primary-button);
+  --fav-on-mint: var(--primary-ink);
+  --fav-mint-text: var(--accent-color);
+  --fav-mint-line: var(--accent-color);
+  --fav-mint-deco: var(--accent-light);
+  --fav-rating: var(--warning);
+  --fav-danger: var(--danger);
+  --fav-toast: var(--text-primary);
+  --fav-on-toast: var(--bg-card);
+  --fav-toast-action: var(--bg-card);
   --fav-touch: 44px;
   --fav-shadow: 0 1px 2px rgba(31, 45, 42, 0.08), 0 4px 12px rgba(31, 45, 42, 0.06);
   --fav-font: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
@@ -33,20 +33,20 @@
 [data-theme="dark"] #favorite-undo,
 [data-theme="dark"] #favorite-fab,
 [data-theme="dark"] #favorite-modal {
-  --fav-paper: #0E1A17;
-  --fav-card: #16251F;
-  --fav-stub: #1F3A31;         /* ink-2 6.47:1 */
-  --fav-ink: #E6F4EE;          /* card 14.06:1 */
-  --fav-ink-2: #A7C2B8;        /* card 8.38:1 */
-  --fav-mint-strong: #2DD4A7;
-  --fav-on-mint: #06201A;      /* 9.02:1 */
-  --fav-mint-text: #5EE0B9;    /* card 9.74:1 */
-  --fav-mint-line: #2E9C7F;    /* card 4.69:1 */
-  --fav-rating: #E7B65C;       /* card 8.53:1 */
-  --fav-danger: #F2B8B5;       /* card 9.33:1 */
-  --fav-toast: #7FE3C3;
-  --fav-on-toast: #1F2D2A;     /* 9.32:1 */
-  --fav-toast-action: #06201A; /* 11.13:1 */
+  --fav-paper: var(--bg-primary);
+  --fav-card: var(--bg-card);
+  --fav-stub: var(--badge-bg);
+  --fav-ink: var(--text-primary);
+  --fav-ink-2: var(--text-secondary);
+  --fav-mint-strong: var(--primary-button);
+  --fav-on-mint: var(--primary-ink);
+  --fav-mint-text: var(--accent-color);
+  --fav-mint-line: var(--accent-color);
+  --fav-rating: var(--warning);
+  --fav-danger: var(--danger);
+  --fav-toast: var(--text-primary);
+  --fav-on-toast: var(--bg-card);
+  --fav-toast-action: var(--bg-card);
   --fav-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 
@@ -55,7 +55,7 @@
   color: var(--fav-ink);
   font-family: var(--fav-font);
   background-color: var(--fav-paper);
-  background-image: radial-gradient(rgba(92, 200, 168, 0.25) 1px, transparent 1px);
+  background-image: radial-gradient(var(--fav-mint-deco) 1px, transparent 1px);
   background-size: 20px 20px;
   border-radius: 16px;
 }
@@ -401,7 +401,7 @@
   font-size: 13px;
   font-weight: 600;
   line-height: 1.3;
-  transform: rotate(-3deg);
+  transform: rotate(var(--sticker-angle));
   box-shadow: 0 1px 2px rgba(31, 45, 42, 0.15);
   backdrop-filter: none;
 }
@@ -414,6 +414,7 @@
 #view-favorites .sticker-pink, #view-favorites .favorite-tag-color-5, #favorite-modal .favorite-tag-color-5 { background: #FFE0EA; color: #9B2C55; }
 
 #view-favorites .ticket-tape {
+  display: var(--ticket-tape);
   position: absolute;
   top: 6px;
   right: 84px;
@@ -425,6 +426,7 @@
 }
 
 #view-favorites .ticket-no {
+  display: var(--ticket-stamp);
   position: absolute;
   top: 12px;
   right: 12px;
@@ -439,6 +441,7 @@
 
 /* Perforation row: the half-circle notches are cut out with radial gradients. */
 #view-favorites .ticket-perforation {
+  display: var(--ticket-perforation);
   position: relative;
   flex: 0 0 auto;
   height: 16px;

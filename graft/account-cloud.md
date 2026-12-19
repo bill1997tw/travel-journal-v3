@@ -93,5 +93,5 @@
 - closePanel · function · L2320-L2324 — function closePanel()
 - signIn · function · L2326-L2355 — async function signIn(event)
 - signOut · function · L2357-L2377 — async function signOut()
-- mount · function · L2379-L2591 — function mount()
-- initialize · function · L2593-L2646 — async function initialize()
+- mount · function · L2379-L2592 — function mount()
+- initialize · function · L2594-L2647 — async function initialize()
