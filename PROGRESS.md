@@ -1,5 +1,11 @@
 # 悠遊小本本 Voyage Book｜工程交接
 
+## VB-20261218-02｜旅程記憶與 QA 換版（2026-12-19）
+
+- 延續 5c2c260。v2 記憶依本機 vault 的帳號或訪客分開，保留無法歸屬的 v1 舊值但不讀取。帳號切換不套用舊畫面，雲端旅程等待本帳號的清單確認才自動恢復。清單與匯入草稿只在分頁記憶體暫存，重整不保存表單。無 DB 或 AI API 異動。
+- test-driven-development 先重現共用鍵、切換後的分頁與 DAY、權限撤除、匯入框及待辦草稿殘留。node scripts/test-workspace-memory.cjs 於 390/1280 使用本機虛構帳號與權限清單驗收，含重整、所有旅程、儀表板、收藏、刪除。未用真實登入。
+- npm ci、341/341、test:browser、test:mobile（首次並行逾時，重跑通過）、清單五尺寸、離線訪客 shell v107、語法、Graft、diff check 通過。已在 BB 辦公室提醒暫停建 K1。
+
 ### Codex｜VB-20261218-02 手機清單（2026-12-19）
 - 原 Windows 工作樹 codex/voyage-ai-v1 從 b076c10 接手，無未提交變更，未見 Claude 同檔寫入。保留 app.js、workspace-memory.js。修正手機清單超寬、套疊內距、長字串及備註擠壓，清單回頂箭頭移至頂欄。CSS v53、shell v106。無 API、資料庫、權限異動。
 - 本機 Chrome 虛構訪客資料，320px 清單由 476px 縮至 288px，360/390/430px 分別 328/358/398px，與行程同寬。1280px 雙欄。node scripts/test-checklists.cjs 可用 VB_SHOTS 指定截圖目錄。15 張截圖存於 Windows 使用者 Documents/Voyage-Book/VB-20261218-02（本機）。

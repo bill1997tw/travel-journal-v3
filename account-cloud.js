@@ -2274,6 +2274,7 @@
         archived_at,
         trip_members!inner(role, user_id)
       `;
+    const requestOwner = state.session.user.id;
     const [activeResult, archivedResult] = await Promise.all([
       state.client
         .from("trips")
@@ -2289,7 +2290,11 @@
 
     if (activeResult.error) throw activeResult.error;
     if (archivedResult.error) throw archivedResult.error;
+    if (requestOwner !== state.session?.user?.id) return;
     state.trips = activeResult.data || [];
+    window.voyageApp?.workspaceAccessUpdated?.(
+      window.VoyageLocalAccountVault.accountScope(requestOwner), state.trips.map(trip => trip.id)
+    );
     state.archivedTrips = (archivedResult.data || [])
       .filter((trip) => getRole(trip) === "owner");
     await refreshQueue();

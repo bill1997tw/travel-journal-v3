@@ -3,13 +3,25 @@
 (function (global) {
   "use strict";
 
-  const KEY = "voyage_workspace_state_v1";
+  // Legacy v1 had no owner. Never attribute it to the next signed-in user.
+  const KEY = "voyage_workspace_state_v2:guest";
+  function scope(storage) {
+    try {
+      const value = storage.getItem("voyage_local_active_scope_v1") || "guest";
+      return value === "guest" || /^account:[0-9a-f-]{20,}$/i.test(value) ? value : null;
+    } catch { return null; }
+  }
+  function storageKey(storage) {
+    const owner = scope(storage);
+    if (!owner) throw new Error("workspace_scope_unavailable");
+    return owner === "guest" ? KEY : "voyage_workspace_state_v2:" + owner;
+  }
   const TABS = ["itinerary", "guides", "checklists", "budget", "vouchers", "diary"];
 
   function save(storage, { tripId, tab, day } = {}) {
     if (!tripId) return;
     try {
-      storage.setItem(KEY, JSON.stringify({ tripId: String(tripId), tab: String(tab || "itinerary"), day: Number(day) || 1 }));
+      storage.setItem(storageKey(storage), JSON.stringify({ tripId: String(tripId), tab: String(tab || "itinerary"), day: Number(day) || 1 }));
     } catch {
       // Private mode or full storage: navigation still works without memory.
     }
@@ -17,7 +29,7 @@
 
   function clear(storage) {
     try {
-      storage.removeItem(KEY);
+      storage.removeItem(storageKey(storage));
     } catch {
       // ignore
     }
@@ -28,7 +40,7 @@
   function load(storage, trips) {
     let saved;
     try {
-      saved = JSON.parse(storage.getItem(KEY) || "null");
+      saved = JSON.parse(storage.getItem(storageKey(storage)) || "null");
     } catch {
       return null;
     }
@@ -46,5 +58,5 @@
     };
   }
 
-  global.VoyageWorkspaceMemory = Object.freeze({ KEY, TABS, save, load, clear });
+  global.VoyageWorkspaceMemory = Object.freeze({ KEY, TABS, scope, save, load, clear });
 })(typeof window === "undefined" ? globalThis : window);

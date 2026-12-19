@@ -481,8 +481,31 @@ function getLastMobileTrip() {
 }
 
 // Remember the open trip, tab and DAY on this device (workspace-memory.js).
+let workspaceOwner;
+let workspaceAccess;
+let pendingWorkspaceRestore = false;
+// Keep unsent inputs in this tab only. Never serialize draft content into navigation memory.
+const pendingWorkspaceInputs = new Map();
+
+function exchangeWorkspaceInputs(owner, tripId, save) {
+  const key = JSON.stringify([owner, tripId]);
+  const values = {};
+  const previous = pendingWorkspaceInputs.get(key);
+  const importer = document.getElementById("itinerary-importer-modal");
+  const json = document.getElementById("importer-json-textarea");
+  if (save && importer.classList.contains("active")) values.importDraft = json.value;
+  importer.classList.toggle("active", !save && Boolean(previous?.importDraft));
+  json.value = save ? "" : previous?.importDraft || "";
+  for (const input of document.querySelectorAll("#ws-panel-checklists input[id]:not([type=checkbox])")) {
+    if (save && input.value) values[input.id] = input.value;
+    input.value = save ? "" : previous?.[input.id] || "";
+  }
+  if (save && owner && tripId && Object.keys(values).length) pendingWorkspaceInputs.set(key, values);
+  else pendingWorkspaceInputs.delete(key);
+}
+
 function rememberWorkspaceState() {
-  if (!activeTripId) return;
+  if (!activeTripId || workspaceOwner !== window.VoyageWorkspaceMemory?.scope(localStorage)) return;
   window.VoyageWorkspaceMemory?.save(localStorage, {
     tripId: activeTripId,
     tab: activeWorkspaceTab,
@@ -493,12 +516,23 @@ function rememberWorkspaceState() {
 // Reopen the remembered trip at its tab and DAY. Returns false (caller shows the list)
 // when nothing is remembered or the trip is no longer in this account's list.
 function restoreWorkspaceState() {
+  pendingWorkspaceRestore = false;
+  if (workspaceOwner !== window.VoyageWorkspaceMemory?.scope(localStorage)) return false;
   const saved = window.VoyageWorkspaceMemory?.load(localStorage, trips);
   if (!saved) return false;
+  const cloudId = trips.find(trip => trip.id === saved.tripId)?._cloud?.tripId;
+  if (cloudId && !workspaceAccess?.has(cloudId)) {
+    pendingWorkspaceRestore = !workspaceAccess;
+    if (workspaceAccess) window.VoyageWorkspaceMemory.clear(localStorage);
+    return false;
+  }
   enterWorkspace(saved.tripId);
   if (activeTripId !== saved.tripId) return false;
   activeItineraryDay = saved.day;
   switchWorkspaceTab(saved.tab);
+  if (pendingWorkspaceInputs.has(JSON.stringify([workspaceOwner, saved.tripId]))) {
+    exchangeWorkspaceInputs(workspaceOwner, saved.tripId, false);
+  }
   return true;
 }
 
@@ -509,7 +543,7 @@ function applyInitialView() {
   }
   if (isMobileViewport()) {
     const rememberedTripId = getLastMobileTrip();
-    if (rememberedTripId && trips.some(trip => trip.id === rememberedTripId)) {
+    if (rememberedTripId && trips.some(trip => trip.id === rememberedTripId && !trip._cloud?.tripId)) {
       enterWorkspace(rememberedTripId);
       window.scrollTo(0, 0);
       return;
@@ -985,6 +1019,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 // --- 資料初始化 ---
 function initData() {
+  workspaceOwner = window.VoyageWorkspaceMemory?.scope(localStorage);
   loadItineraryHistory();
   knownPlaces = loadKnownPlaces();
   const identityApi = window.VoyageTripIdentity;
@@ -1041,6 +1076,7 @@ function setupEventListeners() {
   // 導覽列切換
   document.querySelectorAll("nav .nav-link, #logo-btn").forEach(elem => {
     elem.addEventListener("click", () => {
+      pendingWorkspaceRestore = false;
       let targetView = "";
       if (elem.id === "logo-btn") {
         targetView = "dashboard";
@@ -1129,6 +1165,7 @@ function setupEventListeners() {
   // Workspace 返回按鈕
   document.getElementById("workspace-back-btn").addEventListener("click", () => {
     window.VoyageWorkspaceMemory?.clear(localStorage);
+    localStorage.removeItem(LAST_MOBILE_TRIP_KEY);
     switchView("trips");
   });
 
@@ -1949,6 +1986,7 @@ function CONTINENT_NAME(code) {
 
 // --- 3. 進入 旅程企劃室 (Trip Workspace) ---
 window.enterWorkspace = function(tripId) {
+  pendingWorkspaceRestore = false;
   const trip = trips.find(t => t.id === tripId);
   if (!trip) return;
 
@@ -2737,6 +2775,7 @@ function selectWorkspaceItineraryDay(dayNum, options = {}) {
 
   const daysCount = Math.max(1, parseInt(trip.duration) || 1);
   activeItineraryDay = Math.min(Math.max(Number(dayNum) || 1, 1), daysCount);
+  rememberWorkspaceState();
 
   const isMobileView = window.innerWidth <= 768;
   const currentView = isMobileView ? "singleday" : itineraryViewMode;
@@ -8572,7 +8611,24 @@ function startLogoEdit() {
 }
 
 window.voyageApp = {
+  workspaceAccessUpdated(owner, ids) {
+    if (owner !== workspaceOwner || owner !== window.VoyageWorkspaceMemory?.scope(localStorage)) return;
+    workspaceAccess = new Set(ids);
+    const current = trips.find(trip => trip.id === activeTripId);
+    if (current?._cloud?.tripId && !workspaceAccess.has(current._cloud.tripId)) {
+      exchangeWorkspaceInputs(owner, null, false);
+      window.VoyageWorkspaceMemory.clear(localStorage);
+      switchView("trips");
+    } else if (pendingWorkspaceRestore && !activeTripId && !document.querySelector(".modal-overlay.active")) {
+      restoreWorkspaceState();
+    }
+  },
   rehydrateAndRender() {
+    const changedOwner = workspaceOwner !== window.VoyageWorkspaceMemory?.scope(localStorage);
+    if (changedOwner) {
+      workspaceAccess = undefined;
+      exchangeWorkspaceInputs(workspaceOwner, activeTripId, true);
+    }
     const workspaceState = activeTripId ? {
       tripId: activeTripId,
       tab: activeWorkspaceTab,
@@ -8585,8 +8641,13 @@ window.voyageApp = {
     setupTheme();
     renderAll();
 
-    if (workspaceState && trips.some((trip) => trip.id === workspaceState.tripId)) {
+    if (changedOwner || (workspaceState && !trips.some(trip => trip.id === workspaceState.tripId))) {
+      switchView("trips");
+      if (!changedOwner) exchangeWorkspaceInputs(workspaceOwner, null, false);
+      restoreWorkspaceState();
+    } else if (workspaceState) {
       baseEnterWorkspace(workspaceState.tripId);
+      activeItineraryDay = workspaceState.day;
       if (workspaceState.tab !== "itinerary") {
         switchWorkspaceTab(workspaceState.tab);
       } else {

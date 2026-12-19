@@ -62,14 +62,36 @@ test("storage failures never break navigation", () => {
 });
 
 test("app wires the memory into tabs, days, the trips nav, refresh and the 所有旅程 button", () => {
-  assert.match(html, /<script src="workspace-memory\.js\?v=v1"><\/script>\s*<script src="app\.js/u);
-  assert.match(sw, /"\.\/workspace-memory\.js\?v=v1"/u);
+  assert.match(html, /<script src="workspace-memory\.js\?v=v2"><\/script>\s*<script src="app\.js/u);
+  assert.match(sw, /"\.\/workspace-memory\.js\?v=v2"/u);
   assert.match(html, /id="workspace-back-btn"[\s\S]{0,400}所有旅程/u);
   assert.match(app, /function rememberWorkspaceState\(\)/u);
   assert.match(app, /function switchWorkspaceTab\(tabId\) \{[\s\S]*?rememberWorkspaceState\(\);[\s\S]*?\n\}/u);
   assert.match(app, /function renderWorkspaceItinerary\(\) \{[\s\S]{0,200}rememberWorkspaceState\(\);/u);
   assert.match(app, /function restoreWorkspaceState\(\)/u);
   assert.match(app, /targetView === "trips" && !activeTripId && currentPrimaryView !== "trips" && restoreWorkspaceState\(\)/u);
-  assert.match(app, /workspace-back-btn"\)\.addEventListener\("click", \(\) => \{\s*window\.VoyageWorkspaceMemory\?\.clear\(localStorage\);\s*switchView\("trips"\);/u);
+  assert.match(app, /workspace-back-btn"\)\.addEventListener\("click", \(\) => \{\s*window\.VoyageWorkspaceMemory\?\.clear\(localStorage\);\s*localStorage\.removeItem\(LAST_MOBILE_TRIP_KEY\);\s*switchView\("trips"\);/u);
   assert.match(app, /function applyInitialView\(\) \{\s*if \(restoreWorkspaceState\(\)\) \{/u);
+});
+
+test("shared trip memory stays with each account and guest and ignores unowned legacy state", () => {
+  const memory = loadModule();
+  const storage = memoryStorage();
+  const scope = id => storage.setItem("voyage_local_active_scope_v1", id);
+  const a = "account:" + "a".repeat(32);
+  const b = "account:" + "b".repeat(32);
+  scope(a);
+  storage.setItem("voyage_workspace_state_v1", JSON.stringify({tripId:"t1",day:4}));
+  assert.equal(memory.load(storage, trips), null);
+  memory.save(storage, {tripId:"t1", tab:"budget", day:3});
+  scope(b);
+  assert.equal(memory.load(storage, trips), null);
+  memory.save(storage, {tripId:"t1", tab:"guides", day:2});
+  scope("guest");
+  assert.equal(memory.load(storage, trips), null);
+  scope(a);
+  assert.deepEqual({...memory.load(storage,trips)}, {tripId:"t1",tab:"budget",day:3});
+  assert.equal(memory.load(storage, []), null);
+  scope(b);
+  assert.equal(memory.load(storage,trips).day, 2);
 });

@@ -6,3 +6,4 @@
 - getItem · method · L58-L58 — getItem()
 - removeItem · method · L58-L58 — removeItem()
 - setItem · method · L58-L58 — setItem()
+- scope · function · L80-L80 — scope = id
