@@ -1,5 +1,11 @@
 # 悠遊小本本 Voyage Book｜工程交接
 
+### Codex｜VB-20261218-02 手機清單（2026-12-19）
+- 原 Windows 工作樹 codex/voyage-ai-v1 從 b076c10 接手，無未提交變更，未見 Claude 同檔寫入。保留 app.js、workspace-memory.js。修正手機清單超寬、套疊內距、長字串及備註擠壓，清單回頂箭頭移至頂欄。CSS v53、shell v106。無 API、資料庫、權限異動。
+- 本機 Chrome 虛構訪客資料，320px 清單由 476px 縮至 288px，360/390/430px 分別 328/358/398px，與行程同寬。1280px 雙欄。node scripts/test-checklists.cjs 可用 VB_SHOTS 指定截圖目錄。15 張截圖存於 Windows 使用者 Documents/Voyage-Book/VB-20261218-02（本機）。
+- npm ci、npm test 340/340、test:browser、test:mobile、清單五尺寸、語法、git diff --check、Graft 結構同步通過。離線訪客初次等待不足及並行逾時，單獨重跑通過。test-driven-development 先重現超寬，截圖複驗後修正日期與回頂遮擋。未測實機 Safari。未推送、未部署，正式 v2 維持原狀。額度未知。
+- 下一批驗旅程記憶與跨帳號隔離，現有帳號測試通過，尚未驗同一共享旅程切換帳號。
+
 ## 老闆品味回饋批次｜旅程狀態記憶（2026-12-18 深夜，Claude Code，額度中止）
 
 - 完成 1b 旅程狀態記憶：新檔 workspace-memory.js（localStorage key voyage_workspace_state_v1，只存本機、不改資料庫）。記住旅程＋功能分頁＋DAY；從其他頁點「我的旅程」或重新整理，回到該旅程該分頁該 DAY；已刪除／無權限旅程不恢復並清除紀錄；旅程內返回鈕改名「所有旅程」，點了清除記憶回列表。未動既有未儲存表單防遺失機制。app.js v55、shell v105。
