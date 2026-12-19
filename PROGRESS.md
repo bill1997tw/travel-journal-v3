@@ -1,5 +1,10 @@
 # 悠遊小本本 Voyage Book｜工程交接
 
+### VB-20261218-02｜QA 換版完成，可建 K1（2026-12-19）
+**老闆請只在[新版 QA 網站](https://voyage-book-muse-7r9tc7szy-bill1997tws-projects.vercel.app/)建立一把 K1，通知 BB 開安全欄位。請勿貼到 Notion、對話或舊站。**
+- PASS｜5c2c260 清單、3ee4447 記憶已部署 QA Preview。獨立 QA gateway kqf6zsa5b 已釘選 7r9tc7szy，公開 OpenAPI 與程式一致（10 路徑 11 操作）。無金鑰及合成無效金鑰的旅程、收藏及兩項 commit 均 401，有 requestId。管理、維護、v1 均 404，DELETE 405。未動正式站。
+- BLOCKED｜有效金鑰與 BB 的 13 項驗收待 K1/K2。
+
 ## VB-20261218-02｜旅程記憶與 QA 換版（2026-12-19）
 
 - 延續 5c2c260。v2 記憶依本機 vault 的帳號或訪客分開，保留無法歸屬的 v1 舊值但不讀取。帳號切換不套用舊畫面，雲端旅程等待本帳號的清單確認才自動恢復。清單與匯入草稿只在分頁記憶體暫存，重整不保存表單。無 DB 或 AI API 異動。
