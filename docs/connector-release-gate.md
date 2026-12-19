@@ -6,7 +6,7 @@ Status: production-build candidate, not deployed or authorized for activation. B
 
 ## Evidence and BB retest
 
-Run `node --test test/connector-v2.test.js test/qa-v2-gateway.test.js` against disposable PGlite data. It checks a real handler through the gateway as well as the same-account/different-collection boundary. Use the existing QA gateway and its OpenAPI only for BB's remote tests; use the patched protected QA Preview at `https://voyage-book-muse-7r9tc7szy-bill1997tws-projects.vercel.app/` for key issuance, approval and revocation. Never use production accounts or keys. Record status, request ID if available and Taiwan timestamp; do not include credentials.
+Run `node --test test/connector-v2.test.js test/qa-v2-gateway.test.js` against disposable PGlite data. It checks a real handler through the gateway as well as the same-account/different-collection boundary. Use the existing QA gateway and its OpenAPI only for BB's remote tests; use the patched protected QA Preview at `https://voyage-book-muse-4m38pulli-bill1997tws-projects.vercel.app/` for key issuance, approval and revocation. Never use production accounts or keys. Record status, request ID if available and Taiwan timestamp; do not include credentials.
 
 | Case | Isolated expectation and BB's remote procedure |
 | --- | --- |

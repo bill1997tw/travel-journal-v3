@@ -2,6 +2,8 @@
 
 ## VB-20261218-02｜四主題全站與設定（2026-12-19）
 
+- QA Preview https://voyage-book-muse-4m38pulli-bill1997tws-projects.vercel.app（dpl_BBQbc2qTgS7y9fdpa9EUpdp5gR1L，網站 5a9fd20）。獨立 QA gateway 2scb7n1eb 釘選至此。OpenAPI 10 路徑 11 操作與本機一致，無效與缺金鑰 401、未開放路徑 404、未允許方法 405。正式站與資料庫未異動。有效金鑰與實機尚未重驗。
+
 - 帳號設定可即時切換經典旅遊手帳、極簡旅行、薄荷手帳、日系旅行日記。本機保存，初次預設經典，原有深色模式獨立。共用色票用於全站元件及收藏。票根齒孔、紙膠帶、編號與貼紙樣式由 token 控制。
 - 主要小字配色與按鈕 token 對比 4.5:1。Chrome 依四款、明暗、320/360/390/430/1280 驗各頁水平溢出、切換、重整與設定控制尺寸。40 組驗收用虛構旅程與收藏。截圖在 Windows Documents/Voyage-Book/VB-20261218-02-Themes。
 - HTML、SW 同步更新，shell v109。AI 契約、操作與資料存取未改。npm ci、341/341、Chrome Connector、手機版面、清單、離線訪客通過。未測實機與有效金鑰。
