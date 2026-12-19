@@ -61,8 +61,8 @@ test("guide saving waits for a pending mobile cover upload", () => {
 });
 
 test("guide release invalidates browser and offline caches", () => {
-  assert.match(htmlSource, /index\.css\?v=v53/);
+  assert.match(htmlSource, /index\.css\?v=v54/);
   assert.match(htmlSource, /account-cloud-share\.js\?v=v16/);
   assert.match(htmlSource, /media-uploader\.js\?v=v3/);
-  assert.match(htmlSource, /app\.js\?v=v56/);
+  assert.match(htmlSource, /app\.js\?v=v57/);
 });

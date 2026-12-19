@@ -48,6 +48,49 @@
   --danger: #EF4444;
 }
 
+/* Opt-in palette previews. Without data-palette the original theme stays intact. */
+:root[data-palette="classic"] {
+  --palette-brand: #794521;
+  --palette-paper: #F6F0E5;
+  --palette-night: #211A16;
+  --palette-highlight: #F2BD92;
+}
+
+:root[data-palette="minimal"] {
+  --palette-brand: #345672;
+  --palette-paper: #F1F4F7;
+  --palette-night: #111C27;
+  --palette-highlight: #A8D1F2;
+}
+
+:root[data-palette="mint"] {
+  --palette-brand: #0E6E5A;
+  --palette-paper: #EDF8F3;
+  --palette-night: #0C211D;
+  --palette-highlight: #85DFC7;
+}
+
+:root[data-palette="japan"] {
+  --palette-brand: #8C4355;
+  --palette-paper: #FAF6F0;
+  --palette-night: #27191E;
+  --palette-highlight: #FFB5C5;
+}
+
+:root[data-palette] {
+  --bg-primary: var(--palette-paper);
+  --accent-color: var(--palette-brand);
+  --accent-hover: color-mix(in srgb, var(--palette-brand), black 15%);
+  --accent-light: color-mix(in srgb, var(--accent-color) 12%, transparent);
+  --accent-gradient: linear-gradient(135deg, var(--palette-brand), var(--accent-hover));
+  --nav-bg: color-mix(in srgb, var(--bg-primary) 90%, transparent);
+}
+
+:root[data-palette][data-theme="dark"] {
+  --bg-primary: var(--palette-night);
+  --accent-color: var(--palette-highlight);
+}
+
 /* Base Styles */
 * {
   box-sizing: border-box;

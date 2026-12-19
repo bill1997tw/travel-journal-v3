@@ -1,5 +1,10 @@
 # 悠遊小本本 Voyage Book｜工程交接
 
+## VB-20261218-02｜四主題骨架（2026-12-19）
+
+- QA 固定在 3ee4447、gateway 釘選 commit b1bc1c6。後續骨架只推開發分支。index.css 沿用樣張四組品牌色與紙色，暗色先用暫定色。app.js 的 window.VoyagePalette.preview(name) 接受 classic、minimal、mint、japan，reset() 移除預覽。未設預設、未持久化、不改既有日夜模式或各頁。CSS v54、app v57、shell v108，無 AI API 或資料庫異動。
+- test-driven-development 先驗證缺少 preview，再跑 node scripts/test-palette.cjs，Chrome 四色各明暗與重設 PASS。341/341、test:browser、test:mobile、test-workspace-memory、test-checklists、離線訪客、語法、Graft 與 diff 檢查 PASS。未驗每頁對比或實體手機。待老闆選預設、BB 取得 K1/K2 後驗收。未改正式環境。
+
 ### VB-20261218-02｜QA 換版完成，可建 K1（2026-12-19）
 **老闆請只在[新版 QA 網站](https://voyage-book-muse-7r9tc7szy-bill1997tws-projects.vercel.app/)建立一把 K1，通知 BB 開安全欄位。請勿貼到 Notion、對話或舊站。**
 - PASS｜5c2c260 清單、3ee4447 記憶已部署 QA Preview。獨立 QA gateway kqf6zsa5b 已釘選 7r9tc7szy，公開 OpenAPI 與程式一致（10 路徑 11 操作）。無金鑰及合成無效金鑰的旅程、收藏及兩項 commit 均 401，有 requestId。管理、維護、v1 均 404，DELETE 405。未動正式站。

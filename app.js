@@ -1580,6 +1580,18 @@ function switchView(viewName) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
+// Palette previews are transient and independent of the saved light/dark mode.
+window.VoyagePalette = Object.freeze({
+  preview(name) {
+    if (!["classic", "minimal", "mint", "japan"].includes(name)) return false;
+    document.documentElement.dataset.palette = name;
+    return true;
+  },
+  reset() {
+    delete document.documentElement.dataset.palette;
+  }
+});
+
 // --- 主題切換 (日夜模式) ---
 function setupTheme() {
   const currentTheme = localStorage.getItem("theme") || "light";
