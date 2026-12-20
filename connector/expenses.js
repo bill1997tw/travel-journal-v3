@@ -28,7 +28,8 @@ function resolveExpense(body, state) {
 function findEditableExpense(trip, expenseId) {
   if (!Array.isArray(trip?.ledger)) throw new Invalid();
   const matches = trip.ledger.filter(item => item?.id === expenseId);
-  if (matches.length !== 1 || matches[0].payer ||
+  // A 待換算 (pending conversion) expense has no NT$ amount yet; the website owner converts it first.
+  if (matches.length !== 1 || matches[0].payer || matches[0].conversionPending === true ||
       (Array.isArray(trip.advances) && trip.advances.some(row => row?.expenseId === expenseId))) throw new Invalid();
   return matches[0];
 }

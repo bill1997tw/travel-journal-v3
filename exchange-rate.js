@@ -133,6 +133,47 @@
     return (numericAmount / rates[from]) * rates[to];
   }
 
+  // Expenses only use a real provider rate observed within 72 hours. The built-in estimate and
+  // stale caches never become a stored NT$ amount: the expense is kept as 待換算 instead.
+  const EXPENSE_RATE_MAX_AGE_MS = 72 * 60 * 60 * 1000;
+
+  function usableExpenseRate(snapshot, currency, now = new Date()) {
+    if (!snapshot || !["live", "cached"].includes(snapshot.status)) return null;
+    const observed = Date.parse(snapshot.observedAt || snapshot.fetchedAt || "");
+    const age = now.getTime() - observed;
+    if (!Number.isFinite(observed) || age < -5 * 60 * 1000 || age > EXPENSE_RATE_MAX_AGE_MS) return null;
+    const rate = Number(snapshot.rates?.[currency]);
+    return Number.isFinite(rate) && rate > 0 ? rate : null;
+  }
+
+  function convertExpense(amount, currency, snapshot, now = new Date()) {
+    const value = Number(amount);
+    const code = String(currency || "TWD").toUpperCase();
+    if (!Number.isFinite(value) || value < 0) throw new TypeError("expense_amount_invalid");
+    if (!SUPPORTED_CURRENCIES.includes(code)) throw new TypeError("expense_currency_unsupported");
+    if (code === "TWD") return { status: "converted", cost: Math.round(value), audit: null };
+    const rate = usableExpenseRate(snapshot, code, now);
+    if (!rate) return { status: "pending", cost: 0, audit: null };
+    return { status: "converted", cost: Math.round(value / rate), audit: createRateAudit(snapshot, code) };
+  }
+
+  function isPendingExpense(item) {
+    return Boolean(item && item.conversionPending === true);
+  }
+
+  // Short label for a converted expense, e.g. "¥3,000 · open.er-api.com 2026/12/20".
+  function describeExpenseRate(item) {
+    if (!item || !item.originalCurrency || item.originalCurrency === "TWD") return "";
+    const amount = Number(item.originalAmount);
+    const original = `${Number.isFinite(amount) ? amount.toLocaleString("zh-TW") : "?"} ${item.originalCurrency}`;
+    if (isPendingExpense(item)) return `${original} · 待換算`;
+    const audit = item.exchangeRateSnapshot;
+    if (!audit) return original;
+    const when = audit.observedAt ? new Date(audit.observedAt) : null;
+    const date = when && !Number.isNaN(when.getTime()) ? when.toLocaleDateString("zh-TW") : "時間不明";
+    return `${original} · 匯率 ${audit.provider || "來源不明"} ${date}`;
+  }
+
   function createRateAudit(snapshot, quoteCurrency) {
     const currency = String(quoteCurrency || "").toUpperCase();
     const rates = normalizeRates(snapshot?.rates);
@@ -159,6 +200,11 @@
     loadSnapshot,
     convertReference,
     createRateAudit,
+    EXPENSE_RATE_MAX_AGE_MS,
+    usableExpenseRate,
+    convertExpense,
+    isPendingExpense,
+    describeExpenseRate,
     clone
   };
 });

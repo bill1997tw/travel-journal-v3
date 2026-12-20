@@ -4587,8 +4587,14 @@ function renderWorkspaceBudget() {
     tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:2rem; color:var(--text-secondary);">尚未記錄任何消費，點擊右上方「新增支出」！</td></tr>`;
   } else {
     renderedExpenses.forEach(item => {
-      const price = parseInt(item.cost) || 0;
+      const pending = window.VoyageExchangeRates?.isPendingExpense(item) || false;
+      const price = pending ? 0 : (parseInt(item.cost) || 0);
       const qty = parseInt(item.splitCount) || 1;
+      const rateLine = window.VoyageExchangeRates?.describeExpenseRate(item) || "";
+      const priceCellHtml = pending
+        ? `<span class="expense-pending-badge" style="display:inline-block; padding:0.1rem 0.45rem; border-radius:999px; background:var(--badge-bg); color:var(--danger); font-weight:700; font-size:0.78rem;">待換算</span><div style="font-size:0.72rem; color:var(--text-secondary); margin-top:2px;">${escapeHTML(rateLine)}</div>`
+        : `NT$ ${price.toLocaleString()}${rateLine ? `<div style="font-size:0.72rem; color:var(--text-secondary); margin-top:2px; font-family:inherit;">${escapeHTML(rateLine)}</div>` : ""}`;
+      const shareCellHtml = pending ? "—" : `NT$ ${Math.round(price / qty).toLocaleString()}`;
       const subtotal = price; // 價格欄位為整筆總額，或小計，我們以 item.cost 作為總額
       expenseTotal += subtotal;
       subtotalTotal += Math.round(price / qty);
@@ -4627,9 +4633,9 @@ function renderWorkspaceBudget() {
         <td style="font-weight:700; color:var(--text-primary); text-align:center;">${escapeHTML(item.name)}</td>
         <td style="text-align:center;"><span class="iti-pill">DAY ${item.day}</span></td>
         <td style="text-align:center;"><span style="display:inline-block; width:8px; height:8px; border-radius:50%; background-color:${CATEGORY_COLORS[item.category] || '#6b7280'}; margin-right:6px; vertical-align:middle;"></span><span style="vertical-align:middle;">${item.category}</span></td>
-        <td style="text-align:center; font-family:'Outfit';">NT$ ${price.toLocaleString()}</td>
+        <td style="text-align:center; font-family:'Outfit';">${priceCellHtml}</td>
         <td style="text-align:center;">${qty} 人分</td>
-        <td style="text-align:center; font-weight:700; color:var(--accent-color); font-family:'Outfit';">NT$ ${Math.round(price / qty).toLocaleString()}</td>
+        <td style="text-align:center; font-weight:700; color:var(--accent-color); font-family:'Outfit';">${shareCellHtml}</td>
         <td style="font-size:0.8rem; text-align:center;">${cellContentHtml}</td>
         <td style="text-align:center;">
           <div class="card-actions" style="justify-content:center; gap:0.25rem;">
@@ -4807,8 +4813,10 @@ function renderWorkspaceBudget() {
   settlementDiv.innerHTML = "";
 
   // 計算累計總花費
-  const grandTotalBudget = expenseTotal; 
-  document.getElementById("ws-ledger-grand-total").innerText = `NT$ ${grandTotalBudget.toLocaleString()}`;
+  const grandTotalBudget = expenseTotal;
+  const grandTotalEl = document.getElementById("ws-ledger-grand-total");
+  grandTotalEl.innerText = `NT$ ${grandTotalBudget.toLocaleString()}`;
+  renderPendingConversionNotice(trip, grandTotalEl);
 
   // 計算我的分攤份額
   const userShare = userPaidTotal / travelersCount;
@@ -4827,6 +4835,71 @@ function renderWorkspaceBudget() {
     settlementDiv.innerHTML = settlementHtml;
   }
 }
+
+// 待換算支出：不計入台幣總額，需要本人按下才用目前可靠匯率換算（不自動改歷史金額）。
+function pendingConversionItems(trip) {
+  return (trip?.ledger || []).filter(item => window.VoyageExchangeRates?.isPendingExpense(item));
+}
+
+function renderPendingConversionNotice(trip, anchor) {
+  let notice = document.getElementById("ws-ledger-pending-notice");
+  const pending = pendingConversionItems(trip);
+  if (!pending.length) {
+    notice?.remove();
+    return;
+  }
+  if (!notice) {
+    notice = document.createElement("div");
+    notice.id = "ws-ledger-pending-notice";
+    notice.setAttribute("role", "status");
+    notice.style.cssText = "margin:0.5rem 0; padding:0.5rem 0.75rem; border-radius:8px; background:var(--badge-bg); font-size:0.82rem; line-height:1.5;";
+    const host = anchor?.closest(".ledger-card-summary") || anchor?.parentElement;
+    host?.append(notice);
+  }
+  const currencies = [...new Set(pending.map(item => item.originalCurrency))];
+  const convertible = currencies.filter(code =>
+    window.VoyageExchangeRates?.usableExpenseRate(EXCHANGE_RATE_SNAPSHOT, code));
+  notice.innerHTML = `另有 <strong>${pending.length}</strong> 筆外幣支出「待換算」（${currencies.map(escapeHTML).join("、")}），未計入上方台幣總額與分帳。`;
+  if (convertible.length) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn btn-secondary";
+    button.style.cssText = "margin-left:0.5rem; padding:0.2rem 0.6rem; font-size:0.8rem;";
+    button.textContent = "用目前匯率換算";
+    button.addEventListener("click", () => convertPendingExpenses());
+    notice.append(button);
+  } else {
+    notice.append(" 目前仍查不到可靠匯率，連上網路後再試。");
+  }
+}
+
+window.convertPendingExpenses = function() {
+  const trip = trips.find(t => t.id === activeTripId);
+  const api = window.VoyageExchangeRates;
+  if (!trip || !api) return;
+  let converted = 0;
+  for (const item of pendingConversionItems(trip)) {
+    const result = api.convertExpense(Number(item.originalAmount) || 0, item.originalCurrency, EXCHANGE_RATE_SNAPSHOT);
+    if (result.status !== "converted") continue;
+    item.cost = result.cost;
+    item.exchangeRateSnapshot = result.audit;
+    delete item.conversionPending;
+    for (const advance of trip.advances || []) {
+      if (advance.expenseId !== item.id) continue;
+      advance.amount = result.cost;
+      delete advance.conversionPending;
+    }
+    converted += 1;
+  }
+  if (!converted) {
+    showToast("目前仍查不到可靠匯率，待換算支出維持不變。", "info");
+    return;
+  }
+  persistTrips();
+  renderWorkspaceBudget();
+  renderBudgetCharts();
+  showToast(`已用目前匯率換算 ${converted} 筆支出。`, "success");
+};
 
 // 記帳 CRUD
 function openExpenseModal(itemId = null) {
@@ -4941,21 +5014,25 @@ function handleExpenseSubmit(e) {
 
   let cost = inputCost;
   let exchangeRateSnapshot = null;
+  let conversionPending = false;
+  const previousItem = id ? (trip.ledger || []).find(item => item.id === id) : null;
   if (currency !== "TWD" && inputCost > 0) {
-    const rate = getExchangeRate(currency);
-    if (!rate) {
-      showToast("目前無法取得有效匯率，這筆外幣支出尚未儲存。", "error");
-      return;
+    const unchangedForeign = previousItem && !previousItem.conversionPending
+      && previousItem.originalCurrency === currency && Number(previousItem.originalAmount) === inputCost
+      && previousItem.exchangeRateSnapshot;
+    if (unchangedForeign) {
+      // Editing other fields never re-prices a historical expense with today's rate.
+      cost = Number(previousItem.cost) || 0;
+      exchangeRateSnapshot = previousItem.exchangeRateSnapshot;
+    } else {
+      const converted = window.VoyageExchangeRates?.convertExpense(inputCost, currency, EXCHANGE_RATE_SNAPSHOT)
+        || { status: "pending", cost: 0, audit: null };
+      cost = converted.cost;
+      exchangeRateSnapshot = converted.audit;
+      conversionPending = converted.status === "pending";
     }
-    cost = Math.round(inputCost / rate);
-    exchangeRateSnapshot = window.VoyageExchangeRates?.createRateAudit(
-      EXCHANGE_RATE_SNAPSHOT,
-      currency
-    ) || null;
-    const foreignTag = `[${inputCost.toLocaleString()} ${currency}]`;
-    if (!notes.includes(foreignTag)) {
-      notes = notes ? `${notes} ${foreignTag}` : foreignTag;
-    }
+  } else if (currency === "TWD") {
+    cost = Math.round(inputCost);
   }
 
   if (!trip.ledger) trip.ledger = [];
@@ -4972,7 +5049,8 @@ function handleExpenseSubmit(e) {
     payer,
     originalCurrency: currency,
     originalAmount: inputCost,
-    exchangeRateSnapshot
+    exchangeRateSnapshot,
+    ...(conversionPending && { conversionPending: true })
   };
 
   if (id) {
@@ -4982,14 +5060,14 @@ function handleExpenseSubmit(e) {
       const date = previous.day === day ? previous.date : null;
       trip.ledger[idx] = { id, ...expensePayload, ...(date && { date }) };
     }
-    showToast("帳目明細已修改！", "success");
+    showToast(conversionPending ? "帳目已修改；目前查不到可靠匯率，這筆標為「待換算」。" : "帳目明細已修改！", conversionPending ? "info" : "success");
   } else {
     savedExpenseId = "exp-" + Date.now();
     trip.ledger.push({
       id: savedExpenseId,
       ...expensePayload
     });
-    showToast("記帳成功！", "success");
+    showToast(conversionPending ? "已記帳；目前查不到可靠匯率，這筆標為「待換算」，不計入台幣總額。" : "記帳成功！", conversionPending ? "info" : "success");
   }
 
   // 自動處理連結的代墊款項
@@ -5002,7 +5080,8 @@ function handleExpenseSubmit(e) {
       item: name,
       amount: cost,
       splitCount,
-      notes: notes || ""
+      notes: notes || "",
+      ...(conversionPending && { conversionPending: true })
     };
     if (advIdx !== -1) {
       trip.advances[advIdx] = { id: trip.advances[advIdx].id, ...advPayload };
@@ -6864,6 +6943,7 @@ function renderBudgetCharts() {
 
   trips.forEach(trip => {
     (trip.ledger || []).forEach(item => {
+      if (window.VoyageExchangeRates?.isPendingExpense(item)) return;
       const cat = item.category || "其他";
       const cost = parseInt(item.cost) || 0;
       categoryTotals[cat] = (categoryTotals[cat] || 0) + cost;
@@ -6881,7 +6961,9 @@ function renderBudgetCharts() {
     const sortedTrips = [...trips].sort((a, b) => new Date(b.date) - new Date(a.date));
     sortedTrips.forEach(trip => {
       // 算該旅程總預算
-      const tripTotal = (trip.ledger || []).reduce((sum, item) => sum + (parseInt(item.cost) || 0), 0);
+      const tripTotal = (trip.ledger || []).reduce((sum, item) =>
+        sum + (window.VoyageExchangeRates?.isPendingExpense(item) ? 0 : (parseInt(item.cost) || 0)), 0);
+      const tripPending = (trip.ledger || []).filter(item => window.VoyageExchangeRates?.isPendingExpense(item)).length;
       const mainCategory = trip.category || (trip.ledger?.[0]?.category) || "其他";
 
       const tr = document.createElement("tr");
@@ -6891,7 +6973,7 @@ function renderBudgetCharts() {
         <td style="padding: 1rem;">${escapeHTML(trip.location)}</td>
         <td style="padding: 1rem;">${trip.date}</td>
         <td style="padding: 1rem;"><span style="display:inline-block; width:8px; height:8px; border-radius:50%; background-color:${CATEGORY_COLORS[mainCategory] || '#6b7280'}; margin-right:6px;"></span>${mainCategory}</td>
-        <td style="padding: 1rem; text-align: right; font-weight:700; color:var(--text-primary);">NT$ ${tripTotal.toLocaleString()}</td>
+        <td style="padding: 1rem; text-align: right; font-weight:700; color:var(--text-primary);">NT$ ${tripTotal.toLocaleString()}${tripPending ? `<div style="font-size:0.72rem; font-weight:500; color:var(--danger);">另 ${tripPending} 筆待換算，未計入</div>` : ""}</td>
       `;
       tableBody.appendChild(tr);
     });
@@ -6977,7 +7059,8 @@ function renderBudgetCharts() {
 
   const budgetedTrips = [...trips]
     .map(t => {
-      const totalExp = (t.ledger || []).reduce((sum, item) => sum + (parseInt(item.cost) || 0), 0);
+      const totalExp = (t.ledger || []).reduce((sum, item) =>
+        sum + (window.VoyageExchangeRates?.isPendingExpense(item) ? 0 : (parseInt(item.cost) || 0)), 0);
       return { id: t.id, title: t.title, costSum: totalExp };
     })
     .filter(t => t.costSum > 0)
@@ -9129,22 +9212,20 @@ window.onExpenseCurrencyOrAmountChange = function() {
     return;
   }
   
-  const rate = getExchangeRate(curr);
+  const rate = window.VoyageExchangeRates?.usableExpenseRate(EXCHANGE_RATE_SNAPSHOT, curr) || null;
   if (!rate) {
     hintEl.style.display = "block";
-    hintEl.textContent = "目前沒有有效匯率，暫時無法換算或儲存此外幣金額。";
+    hintEl.textContent = `目前查不到 72 小時內的可靠匯率。可以照常儲存，這筆會標成「待換算」，不會用估計值算台幣；之後有匯率再換算。`;
     return;
   }
   const twdVal = Math.round(val / rate);
   const unitRate = (1 / rate).toFixed(4);
-  const rateLabel = EXCHANGE_RATE_SNAPSHOT.status === "live"
-    ? "即時匯率"
-    : EXCHANGE_RATE_SNAPSHOT.status === "cached"
-      ? "最近成功匯率"
-      : "離線估算匯率（非即時）";
-  
+  const rateLabel = EXCHANGE_RATE_SNAPSHOT.status === "live" ? "即時匯率" : "最近成功匯率";
+  const observed = EXCHANGE_RATE_SNAPSHOT.observedAt
+    ? new Date(EXCHANGE_RATE_SNAPSHOT.observedAt).toLocaleString("zh-TW") : "時間不明";
+
   hintEl.style.display = "block";
-  hintEl.innerHTML = `💡 外幣 <strong>${val.toLocaleString()} ${curr}</strong> 依${rateLabel} (1 ${curr} ≈ ${unitRate} TWD) 折合約 <strong>NT$ ${twdVal.toLocaleString()}</strong>`;
+  hintEl.innerHTML = `💡 外幣 <strong>${val.toLocaleString()} ${escapeHTML(curr)}</strong> 依${rateLabel} (1 ${escapeHTML(curr)} ≈ ${unitRate} TWD) 折合約 <strong>NT$ ${twdVal.toLocaleString()}</strong><br><span style="font-weight:500;">匯率來源：${escapeHTML(EXCHANGE_RATE_SNAPSHOT.provider || "來源不明")}・${escapeHTML(observed)}</span>`;
 };
 
 // 📱 手機端懸浮快捷工具膠囊切換
