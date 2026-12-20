@@ -1,5 +1,12 @@
 # 悠遊小本本 Voyage Book｜工程交接
 
+## 正式部署＋v2 啟用｜正式旅程開關（2026-12-20，Claude Code，Codex 待命）
+
+- 老闆裁決「今天加旅程開關」。connector/environment.js 的 production() 新增 CONNECTOR_PROD_TRIPS（必須完全等於 enabled，其他值一律關閉）→ tripsEnabled；仍須搭配完整的 CONNECTOR_V2_PRODUCTION 設定才會生效，寫入照舊受 retention guard、網站批准與每次呼叫重查成員權限保護。正式環境帶 CONNECTOR_V2_TRIPS_QA、或 Preview 帶 CONNECTOR_PROD_TRIPS 時，v2 照舊整個關閉。v2-contract 的正式說明文字在開啟旅程時改成「collection or trip key」。
+- 測試先行：新增 test/connector-prod-trips.test.js 4 案例（實作前 3 項失敗），內容涵蓋開關只認完全相符的 enabled、開關不能單獨啟用 v2、QA／正式開關互不外洩、configuration 傳出 tripsEnabled 且 retentionGuard 仍為 true、正式 OpenAPI 關閉時 6 路徑 7 操作、開啟時 10 路徑 11 操作（swagger-parser 驗證通過）。全站 npm test 345/345，git diff --check 通過。
+- 文件：connector-trips.md 的狀態與正式開關、connector-release-gate.md 的正式環境變數清單。
+- 未做（BLOCKED／待老闆）：正式庫備份（缺 pg_dump 與老闆密碼檔）、正式庫套 20261218090000 retention＋20261218100000 trips、合併 main、部署、runtime 登入、正式環境變數、首次清理。正式站與正式庫未動，只在本機 commit，未推送。
+
 ## VB-20261218-02｜四主題全站與設定（2026-12-19）
 
 - QA Preview https://voyage-book-muse-4m38pulli-bill1997tws-projects.vercel.app（dpl_BBQbc2qTgS7y9fdpa9EUpdp5gR1L，網站 5a9fd20）。獨立 QA gateway 2scb7n1eb 釘選至此。OpenAPI 10 路徑 11 操作與本機一致，無效與缺金鑰 401、未開放路徑 404、未允許方法 405。正式站與資料庫未異動。有效金鑰與實機尚未重驗。

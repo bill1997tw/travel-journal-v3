@@ -78,7 +78,7 @@ function tripPaths(){
 }
 function v2Spec(origin,{productionMode=false,tripsEnabled=false}={}){
   return {openapi:"3.0.3",info:{title:productionMode?"Voyage Book – Collection Connector":"Voyage Book QA – Collection Connector",version:"2.0.0",
-    description:(productionMode?"Production access requires an enabled deployment and a scoped collection key.":"Only the isolated QA deployment supports this API.")+" Every write requires a verified website owner to approve the exact preview before commit."},
+    description:(productionMode?"Production access requires an enabled deployment and a scoped "+(tripsEnabled?"collection or trip":"collection")+" key.":"Only the isolated QA deployment supports this API.")+" Every write requires a verified website owner to approve the exact preview before commit."},
     servers:[{url:origin+"/api/v2"}],security:[{ApiKey:[]}],
     components:{securitySchemes:{ApiKey:{type:"apiKey",in:"header",name:"X-API-Key"}}},
     paths:{

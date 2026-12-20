@@ -27,8 +27,11 @@ function production(env) {
       !validPool(dsn,ref)) return null;
   // CRON_SECRET is the existing Vercel scheduler secret; without it maintenance stays 401 and writes fail closed.
   const maintenanceSecret=env.CRON_SECRET?.length>=32?env.CRON_SECRET:undefined;
+  // Phase 3 trip/itinerary routes in production: separate, exact opt-in (owner approved 2026-12-20).
+  // Writes stay behind the retention guard, website approval and per-call membership checks.
+  const tripsEnabled=env.CONNECTOR_PROD_TRIPS==="enabled";
   return {origin,ref,dsn,pepper,publishable,requiredHost:LIVE_HOST,v1Enabled:false,v2Enabled:true,productionMode:true,
-    maintenanceSecret,retentionGuard:true};
+    maintenanceSecret,retentionGuard:true,tripsEnabled};
 }
 function preview(env) {
   const {VERCEL_ENV, VERCEL_URL, VERCEL_PROJECT_ID, CONNECTOR_VERCEL_PROJECT_ID,
@@ -44,7 +47,7 @@ function preview(env) {
       !validPool(dsn,ref)) return null;
   const v2Enabled=env.CONNECTOR_V2_QA==="enabled"&&ref==="agbetfwlvfqrkdkkvyoz"&&
     VERCEL_PROJECT_ID==="prj_KuemqHfJVNmRCEhw55xQITxRMBeP";
-  // Phase 3 trip/itinerary routes: QA-only opt-in; production has no switch until separately approved.
+  // Phase 3 trip/itinerary routes: QA opt-in here; production uses its own CONNECTOR_PROD_TRIPS switch.
   return {origin:"https://"+VERCEL_URL,ref,dsn,pepper,publishable,v2Enabled,
     tripsEnabled:v2Enabled&&env.CONNECTOR_V2_TRIPS_QA==="enabled"};
 }
