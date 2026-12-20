@@ -497,19 +497,30 @@
     }
   }
 
+  const STORAGE_FULL_MESSAGE = "這台裝置的瀏覽器儲存空間已滿，暫時無法把雲端旅程存到本機。"
+    + "雲端資料沒有受影響；請刪除不需要的本機旅程或照片後重新整理再試。";
+
+  // Browser storage errors arrive in English ("exceeded the quota"); show them in plain Chinese.
+  function plainStorageMessage(message) {
+    return /quota|QuotaExceeded|exceeded the/i.test(String(message || "")) ? STORAGE_FULL_MESSAGE : message;
+  }
+
   function setStatus(message, tone = "neutral") {
     if (!ui) return;
-    ui.status.textContent = message;
+    ui.status.textContent = tone === "error" ? plainStorageMessage(message) : message;
     ui.status.dataset.tone = tone;
   }
 
   function setMessage(message, isError = false) {
     if (!ui) return;
-    ui.message.textContent = message || "";
+    ui.message.textContent = (isError ? plainStorageMessage(message) : message) || "";
     ui.message.dataset.error = isError ? "true" : "false";
   }
 
   function friendlyCloudAuthError(error) {
+    if (error?.name === "QuotaExceededError" || /quota/i.test(String(error?.message || ""))) {
+      return STORAGE_FULL_MESSAGE;
+    }
     const text = String(error?.message || "").toLowerCase();
     if (
       !navigator.onLine
@@ -1793,7 +1804,9 @@
       ui.undoButton.hidden = false;
       closePreview();
       renderTrips();
-      setMessage(`已安全新增旅程；本機備份：${state.lastImportReceipt.backupKey}`);
+      setMessage(state.lastImportReceipt.backupKey
+        ? `已安全新增旅程；本機備份：${state.lastImportReceipt.backupKey}`
+        : "已安全新增旅程。本機空間不足，這次沒有另存備份，但可以立即撤銷。");
     } catch (error) {
       if (error.name === "DuplicateCloudTripError") {
         setMessage("這趟雲端旅程已匯入過；為避免覆蓋，本次沒有變更資料。", true);

@@ -346,9 +346,9 @@ test("refreshing a current trip creates a restorable backup", () => {
 
   restoreImport(storage, receipt);
   assert.deepEqual(JSON.parse(storage.getItem("voyage_trips")), [localTrip]);
-  assert.deepEqual(getLatestBackupReceipt(storage), {
-    backupKey: "voyage_cloud_backup_before_import"
-  });
+  // Only the most recent backup is kept (storage quota), so the older one was pruned by the refresh.
+  assert.equal(storage.getItem("voyage_cloud_backup_before_import"), null);
+  assert.equal(getLatestBackupReceipt(storage), null);
 });
 
 test("finds the latest backup that removes an imported cloud trip", () => {

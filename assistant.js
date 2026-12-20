@@ -49,10 +49,23 @@
         headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},
         body:body?JSON.stringify(body):undefined
       });
-      if (!response.ok) throw Error(({401:"請重新登入。",403:"授權已變更，請重新開啟管理頁。",
-        429:"操作頻繁，請稍候再試。",503:"此環境尚未啟用 AI 連線，或服務暫時無法使用。"
-      })[response.status]||"無法完成操作，請重新開啟確認。");
+      if (!response.ok) {
+        const err=Error(({401:"請重新登入。",403:"授權已變更，請重新開啟管理頁。",
+          429:"操作頻繁，請稍候再試。",503:"此環境尚未啟用 AI 連線，或服務暫時無法使用。"
+        })[response.status]||"無法完成操作，請重新開啟確認。");
+        err.status=response.status;
+        throw err;
+      }
       return response.json();
+    }
+    // Review/approve problems are shown next to the button, not in the status line at the top.
+    function reviewError(err,stage) {
+      if (err?.status===404) return stage==="approve"
+        ? "這份預覽已過期或已處理，無法批准。請請助理重新產生預覽。"
+        : "找不到這份預覽：預覽只在建立後 15 分鐘內有效，可能已過期、已提交，或編號有誤。請請助理重新產生預覽後再試。";
+      if (err?.status===409) return "預覽內容已變更，請重新查看後再批准。";
+      if (err?.status===400) return "預覽編號格式不正確，請貼上助理提供的完整編號。";
+      return err?.message||"無法讀取預覽，請稍後再試。";
     }
     const readOnlyManager=location.hostname!=="travel-journal-v3.vercel.app";
     async function appendWriteControls() {
@@ -154,14 +167,25 @@
       const preview=element("input",null,{className:"form-input",required:true,maxLength:36});
       reviewLabel.append(preview);
       const reviewButton=element("button","查看待審核內容",{className:"btn btn-secondary"});
-      const result=element("div");
+      const result=element("div",null,{className:"assistant-review-result"});
+      result.setAttribute("aria-live","polite");
       review.append(reviewLabel,reviewButton,result);
+      const showReviewError=message=>{
+        const alert=element("p",message,{className:"assistant-review-error",style:"color:#a12d2d;font-weight:600"});
+        alert.setAttribute("role","alert");
+        result.replaceChildren(alert);
+        result.scrollIntoView?.({block:"nearest"});
+      };
       review.onsubmit=async e=>{
         e.preventDefault();
-        reviewButton.disabled=true;result.replaceChildren();
+        const previewId=preview.value.trim().toLowerCase();
+        if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(previewId))
+          return showReviewError("預覽編號格式不正確，請貼上助理提供的完整編號（36 個字元）。");
+        reviewButton.disabled=true;result.replaceChildren(element("p","讀取預覽中…"));
         try{
-          const proposed=await call({action:"review",previewId:preview.value.trim()},endpoint);
+          const proposed=await call({action:"review",previewId},endpoint);
           if(!dialog.open)return;
+          result.replaceChildren();
           const title=collections?.find(c=>c.id===proposed.collection)?.name||proposed.collection;
           const approve=element("button","批准這份預覽",{type:"button",className:"btn btn-primary"});
           const detail=element("pre",JSON.stringify(proposed.preview,null,2));
@@ -172,7 +196,11 @@
             try{
               await call({action:"approve",previewId:proposed.id,digest:proposed.digest},endpoint);
               result.replaceChildren(element("p","已批准。請通知助理提交這份預覽。"));
-            }catch(e){failed(e);approve.disabled=false}
+            }catch(e){
+              const alert=element("p",reviewError(e,"approve"),{className:"assistant-review-error",style:"color:#a12d2d;font-weight:600"});
+              alert.setAttribute("role","alert");
+              result.append(alert);approve.disabled=false;
+            }
           };
           if(proposed.trip){
             const name=tripRows.find(t=>t.id===proposed.trip)?.title||proposed.preview.title||proposed.trip;
@@ -180,7 +208,7 @@
             for(const line of proposed.preview.summary||[])list.append(element("li",line));
             result.append(element("p","旅程："+name+"（以 revision "+proposed.preview.revision+" 為基準）"),list,detail,approve);
           }else result.append(element("p","收藏資料夾："+title),detail,approve);
-        }catch(e){failed(e)}finally{reviewButton.disabled=false}
+        }catch(e){showReviewError(reviewError(e,"review"))}finally{reviewButton.disabled=false}
       };
       section.append(review);
       content.append(section);

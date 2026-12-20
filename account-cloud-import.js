@@ -246,6 +246,83 @@
     return `voyage_cloud_backup_${now.toISOString().replace(/[:.]/g, "-")}`;
   }
 
+  function listBackupKeys(storage) {
+    const keys = [];
+    if (typeof storage.key !== "function" || !Number.isSafeInteger(Number(storage.length))) return keys;
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (key?.startsWith("voyage_cloud_backup_")) keys.push(key);
+    }
+    return keys;
+  }
+
+  function removeBackupsExcept(storage, keep) {
+    for (const key of listBackupKeys(storage)) {
+      if (key !== keep) storage.removeItem(key);
+    }
+  }
+
+  // The undo backup is optional: it must never block sign-in or an import. When storage is full,
+  // older backups are removed first; if there is still no room, this import simply has no backup.
+  function writeBackup(storage, backupKey, previousRaw) {
+    try {
+      storage.setItem(backupKey, previousRaw);
+      return backupKey;
+    } catch (error) {
+      removeBackupsExcept(storage, null);
+      if (typeof storage.removeItem === "function") storage.removeItem(LATEST_BACKUP_KEY);
+      try {
+        storage.setItem(backupKey, previousRaw);
+        return backupKey;
+      } catch (retryError) {
+        storage.removeItem(backupKey);
+        return null;
+      }
+    }
+  }
+
+  // Writes the new trip list with an optional undo backup. Only the trip list write may throw.
+  function writeTripsWithBackup(storage, previousRaw, nextRaw, now) {
+    const previousLatestBackupKey = storage.getItem(LATEST_BACKUP_KEY);
+    const backupKey = writeBackup(storage, makeBackupKey(now), previousRaw);
+    recordBackup(storage, backupKey);
+    try {
+      storage.setItem("voyage_trips", nextRaw);
+    } catch (error) {
+      rollbackBackup(storage, backupKey, previousLatestBackupKey);
+      // The trips matter more than the undo copy: retry without the new backup, then without old ones.
+      if (backupKey) {
+        try {
+          storage.setItem("voyage_trips", nextRaw);
+          return { backupKey: null, previousLatestBackupKey };
+        } catch (retryError) {
+          // Continue: free the older backups too.
+        }
+      }
+      if (!listBackupKeys(storage).length) throw error;
+      removeBackupsExcept(storage, null);
+      const pointer = storage.getItem(LATEST_BACKUP_KEY);
+      if (pointer && storage.getItem(pointer) === null) storage.removeItem(LATEST_BACKUP_KEY);
+      try {
+        storage.setItem("voyage_trips", nextRaw);
+      } catch (finalError) {
+        throw error;
+      }
+      return { backupKey: null, previousLatestBackupKey: null };
+    }
+    if (backupKey) removeBackupsExcept(storage, backupKey);
+    return { backupKey, previousLatestBackupKey };
+  }
+
+  function recordBackup(storage, backupKey) {
+    if (!backupKey) return;
+    try {
+      storage.setItem(LATEST_BACKUP_KEY, backupKey);
+    } catch (error) {
+      // The pointer is a convenience; getRecoverableImportBackupReceipt can still find the backup.
+    }
+  }
+
   function importCandidate(storage, candidate, now = new Date()) {
     if (!storage || typeof storage.getItem !== "function" || typeof storage.setItem !== "function") {
       throw new TypeError("storage_required");
@@ -262,29 +339,37 @@
       throw error;
     }
 
-    const backupKey = makeBackupKey(now);
-    storage.setItem(backupKey, previousRaw);
-    storage.setItem(LATEST_BACKUP_KEY, backupKey);
     const importedCandidate = clone(candidate);
     importedCandidate._cloud.savedFingerprint = fingerprintTrip(importedCandidate);
-    try {
-      storage.setItem("voyage_trips", JSON.stringify([importedCandidate, ...trips]));
-    } catch (error) {
-      storage.removeItem(backupKey);
-      storage.removeItem(LATEST_BACKUP_KEY);
-      throw error;
-    }
+    const { backupKey, previousLatestBackupKey } = writeTripsWithBackup(
+      storage, previousRaw, JSON.stringify([importedCandidate, ...trips]), now
+    );
 
     return {
       backupKey,
+      previousLatestBackupKey,
       previousRaw,
       importedTripId: candidate.id,
       cloudTripId: candidate._cloud.tripId
     };
   }
 
+  function rollbackBackup(storage, backupKey, previousLatestBackupKey) {
+    if (backupKey) storage.removeItem(backupKey);
+    if (previousLatestBackupKey && typeof storage.getItem(previousLatestBackupKey) === "string") {
+      try {
+        storage.setItem(LATEST_BACKUP_KEY, previousLatestBackupKey);
+        return;
+      } catch (error) {
+        // Fall through and clear a pointer that would be stale.
+      }
+    }
+    storage.removeItem(LATEST_BACKUP_KEY);
+  }
+
   function restoreImport(storage, receipt) {
-    if (!storage || !receipt?.backupKey) {
+    // A receipt without a stored backup (storage was full) can still undo from the in-memory copy.
+    if (!storage || !receipt || (!receipt.backupKey && typeof receipt.previousRaw !== "string")) {
       throw new TypeError("restore_receipt_invalid");
     }
     const previousRaw = typeof receipt.previousRaw === "string"
@@ -294,7 +379,7 @@
       throw new TypeError("backup_not_found");
     }
     storage.setItem("voyage_trips", previousRaw);
-    if (storage.getItem(LATEST_BACKUP_KEY) === receipt.backupKey) {
+    if (receipt.backupKey && storage.getItem(LATEST_BACKUP_KEY) === receipt.backupKey) {
       if (
         receipt.previousLatestBackupKey
         && typeof storage.getItem(receipt.previousLatestBackupKey) === "string"
@@ -320,8 +405,6 @@
     const index = trips.findIndex((trip) => trip?._cloud?.tripId === candidate._cloud.tripId);
     if (index < 0) throw new TypeError("imported_cloud_trip_not_found");
 
-    const backupKey = makeBackupKey(now);
-    const previousLatestBackupKey = storage.getItem(LATEST_BACKUP_KEY);
     const replacement = clone(candidate);
     replacement.id = trips[index].id;
     replacement.clientTripUuid = trips[index].clientTripUuid
@@ -330,19 +413,9 @@
     replacement._cloud.savedFingerprint = fingerprintTrip(replacement);
     trips[index] = replacement;
 
-    storage.setItem(backupKey, previousRaw);
-    storage.setItem(LATEST_BACKUP_KEY, backupKey);
-    try {
-      storage.setItem("voyage_trips", JSON.stringify(trips));
-    } catch (error) {
-      storage.removeItem(backupKey);
-      if (previousLatestBackupKey) {
-        storage.setItem(LATEST_BACKUP_KEY, previousLatestBackupKey);
-      } else {
-        storage.removeItem(LATEST_BACKUP_KEY);
-      }
-      throw error;
-    }
+    const { backupKey, previousLatestBackupKey } = writeTripsWithBackup(
+      storage, previousRaw, JSON.stringify(trips), now
+    );
 
     return {
       backupKey,
@@ -504,8 +577,6 @@
       throw new TypeError("local_trip_cloud_conflict");
     }
 
-    const backupKey = makeBackupKey(now);
-    const previousLatestBackupKey = storage.getItem(LATEST_BACKUP_KEY);
     const promotedTrip = clone(trips[index]);
     requireIdentityApi().ensureClientTripUuid(promotedTrip);
     promotedTrip._cloud = {
@@ -519,19 +590,7 @@
     promotedTrip._cloud.savedFingerprint = fingerprintTrip(promotedTrip);
     trips[index] = promotedTrip;
 
-    storage.setItem(backupKey, previousRaw);
-    try {
-      storage.setItem(LATEST_BACKUP_KEY, backupKey);
-      storage.setItem("voyage_trips", JSON.stringify(trips));
-    } catch (error) {
-      storage.removeItem(backupKey);
-      if (previousLatestBackupKey) {
-        storage.setItem(LATEST_BACKUP_KEY, previousLatestBackupKey);
-      } else {
-        storage.removeItem(LATEST_BACKUP_KEY);
-      }
-      throw error;
-    }
+    const { backupKey } = writeTripsWithBackup(storage, previousRaw, JSON.stringify(trips), now);
     return {
       backupKey,
       localTripId,
@@ -744,21 +803,9 @@
     const previousRaw = storage.getItem("voyage_trips") || "[]";
     const trips = parseLocalTrips(previousRaw);
 
-    const backupKey = makeBackupKey(now);
-    const previousLatestBackupKey = storage.getItem(LATEST_BACKUP_KEY);
-    storage.setItem(backupKey, previousRaw);
-    try {
-      storage.setItem(LATEST_BACKUP_KEY, backupKey);
-      storage.setItem("voyage_trips", JSON.stringify([copyCandidate, ...trips]));
-    } catch (error) {
-      storage.removeItem(backupKey);
-      if (previousLatestBackupKey) {
-        storage.setItem(LATEST_BACKUP_KEY, previousLatestBackupKey);
-      } else {
-        storage.removeItem(LATEST_BACKUP_KEY);
-      }
-      throw error;
-    }
+    const { backupKey } = writeTripsWithBackup(
+      storage, previousRaw, JSON.stringify([copyCandidate, ...trips]), now
+    );
 
     return {
       backupKey,
@@ -854,21 +901,9 @@
       return { changed: false, diagnostics, results, receipt: null };
     }
 
-    const backupKey = makeBackupKey(now);
-    const previousLatestBackupKey = storage.getItem(LATEST_BACKUP_KEY);
-    try {
-      storage.setItem(backupKey, previousRaw);
-      storage.setItem(LATEST_BACKUP_KEY, backupKey);
-      storage.setItem("voyage_trips", JSON.stringify([...additions, ...trips]));
-    } catch (error) {
-      storage.removeItem(backupKey);
-      if (previousLatestBackupKey) {
-        storage.setItem(LATEST_BACKUP_KEY, previousLatestBackupKey);
-      } else {
-        storage.removeItem(LATEST_BACKUP_KEY);
-      }
-      throw error;
-    }
+    const { backupKey, previousLatestBackupKey } = writeTripsWithBackup(
+      storage, previousRaw, JSON.stringify([...additions, ...trips]), now
+    );
 
     return {
       changed: true,

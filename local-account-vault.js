@@ -68,13 +68,49 @@
     return keys.sort();
   }
 
+  const BACKUP_PREFIX = "voyage_cloud_backup_";
+  const LATEST_BACKUP_KEY = "voyage_cloud_latest_backup_key";
+
+  function isBackupKey(key) {
+    return typeof key === "string" && key.startsWith(BACKUP_PREFIX);
+  }
+
+  // Import backups are full copies of the trip list. Only the most recent one is kept,
+  // so account switching never multiplies them past the browser storage quota.
+  function latestBackupKey(keys, pointer) {
+    const backups = keys.filter(isBackupKey).sort();
+    if (pointer && backups.includes(pointer)) return pointer;
+    return backups[backups.length - 1] || null;
+  }
+
+  function pruneBackups(storage) {
+    requireStorage(storage);
+    const keys = listManagedKeys(storage);
+    const keep = latestBackupKey(keys, storage.getItem(LATEST_BACKUP_KEY));
+    for (const key of keys) {
+      if (isBackupKey(key) && key !== keep) storage.removeItem(key);
+    }
+    return keep;
+  }
+
   function capture(storage) {
     const snapshot = {};
-    for (const key of listManagedKeys(storage)) {
+    const keys = listManagedKeys(storage);
+    const keep = latestBackupKey(keys, storage.getItem(LATEST_BACKUP_KEY));
+    for (const key of keys) {
+      if (isBackupKey(key) && key !== keep) continue;
       const value = storage.getItem(key);
       if (typeof value === "string") snapshot[key] = value;
     }
     return snapshot;
+  }
+
+  function withoutBackups(snapshot) {
+    const result = {};
+    for (const [key, value] of Object.entries(snapshot)) {
+      if (!isBackupKey(key) && key !== LATEST_BACKUP_KEY) result[key] = value;
+    }
+    return result;
   }
 
   function validateSnapshot(snapshot) {
@@ -97,11 +133,33 @@
     }
   }
 
+  // Trip data must be restored exactly (a failure throws and the caller rolls back).
+  // The optional import backup is best effort: a full quota skips it instead of blocking sign-in.
   function restore(storage, snapshot) {
     const normalized = validateSnapshot(snapshot);
     clearManaged(storage);
-    for (const [key, value] of Object.entries(normalized)) {
-      storage.setItem(key, value);
+    const entries = Object.entries(normalized);
+    for (const [key, value] of entries) {
+      if (!isBackupKey(key) && key !== LATEST_BACKUP_KEY) storage.setItem(key, value);
+    }
+    const restored = new Set();
+    const keep = latestBackupKey(Object.keys(normalized), normalized[LATEST_BACKUP_KEY]);
+    for (const [key, value] of entries) {
+      if (!isBackupKey(key) || key !== keep) continue;
+      try {
+        storage.setItem(key, value);
+        restored.add(key);
+      } catch (error) {
+        storage.removeItem(key);
+      }
+    }
+    const pointer = normalized[LATEST_BACKUP_KEY];
+    if (pointer && restored.has(pointer)) {
+      try {
+        storage.setItem(LATEST_BACKUP_KEY, pointer);
+      } catch (error) {
+        storage.removeItem(LATEST_BACKUP_KEY);
+      }
     }
   }
 
@@ -119,12 +177,18 @@
   function writeVault(storage, scope, snapshot) {
     requireStorage(storage);
     const normalized = validateSnapshot(snapshot);
-    storage.setItem(vaultKey(scope), JSON.stringify(normalized));
+    try {
+      storage.setItem(vaultKey(scope), JSON.stringify(normalized));
+    } catch (error) {
+      // Out of space: keep the trip data and drop the optional import backup from the vault copy.
+      storage.setItem(vaultKey(scope), JSON.stringify(withoutBackups(normalized)));
+    }
   }
 
   function switchScope(storage, requestedScope) {
     requireStorage(storage);
     const nextScope = normalizeScope(requestedScope);
+    pruneBackups(storage);
     const currentScope = storage.getItem(ACTIVE_SCOPE_KEY);
     if (!currentScope) {
       const initialSnapshot = capture(storage);
@@ -174,6 +238,7 @@
     accountScope,
     isManagedKey,
     capture,
+    pruneBackups,
     readVault,
     switchScope
   };

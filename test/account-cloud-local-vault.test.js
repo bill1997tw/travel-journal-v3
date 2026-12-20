@@ -6,7 +6,7 @@ const cloudSource = fs.readFileSync(new URL("../account-cloud.js", import.meta.u
 const htmlSource = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
 
 test("account cloud switches protected local scopes on startup, sign-in and sign-out", () => {
-  assert.match(htmlSource, /local-account-vault\.js\?v=v1/);
+  assert.match(htmlSource, /local-account-vault\.js\?v=v2/);
   assert.match(cloudSource, /function switchLocalAccountScope\(session\)/);
   assert.match(cloudSource, /vaultApi\.accountScope\(session\.user\.id\)/);
   assert.match(cloudSource, /vaultApi\.GUEST_SCOPE/);
