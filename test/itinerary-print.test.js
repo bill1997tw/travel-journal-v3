@@ -33,6 +33,14 @@ test("the printout has the itinerary and nothing private", () => {
   }
   assert.ok(!html.includes("<script>"), "escaped");
   assert.equal(stripLinks("a https://x.y/z b"), "a  b");
+  assert.ok(!/<header|<footer/.test(html), "no generic header/footer that app styles would restyle");
+});
+
+test("print rule outranks the guest page rule that hides other body children", () => {
+  const source = read("itinerary-print.js");
+  // body.guest-readonly-active > :not(#a):not(#b) is (2 ids, 1 class, 1 element); ours must be higher.
+  assert.match(source, /html body\.voyage-printing > div#\$\{ROOT_ID\}#\$\{ROOT_ID\} \{ display: block !important;/);
+  assert.match(read("index.css"), /body\.guest-readonly-active > :not\(#guest-readonly-root\):not\(#guest-invalid-overlay\)/);
 });
 
 test("owner and guest pages offer print, and the asset is cached with the shell", () => {

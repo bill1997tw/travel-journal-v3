@@ -4696,9 +4696,9 @@ function renderWorkspaceBudget() {
         <td style="font-weight:700;">${escapeHTML(item.payer)}</td>
         <td>${escapeHTML(item.date || '—')}</td>
         <td>${escapeHTML(item.item)}${linkedBadgeHtml}</td>
-        <td style="text-align:right; font-family:'Outfit';">NT$ ${amount.toLocaleString()}</td>
+        <td style="text-align:right; font-family:'Outfit';">${item.conversionPending ? '<span style="color:var(--danger); font-weight:700;">待換算</span>' : `NT$ ${amount.toLocaleString()}`}</td>
         <td style="text-align:center;">${count} 人</td>
-        <td style="text-align:right; font-weight:700; font-family:'Outfit';">NT$ ${share.toLocaleString()}</td>
+        <td style="text-align:right; font-weight:700; font-family:'Outfit';">${item.conversionPending ? "—" : `NT$ ${share.toLocaleString()}`}</td>
         <td style="font-size:0.8rem;">${escapeHTML(item.notes || '—')}</td>
         <td style="text-align:center;">
           <div class="card-actions" style="justify-content:center; gap:0.25rem;">

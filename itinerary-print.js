@@ -61,12 +61,12 @@
       ? printedAt.toLocaleDateString("zh-TW") : "";
     return `
       <article class="vp-sheet">
-        <header>
+        <div class="vp-header">
           <h1>${escapeHtml(source.title || "旅程行程表")}</h1>
           <p>${[source.location, dates].filter(Boolean).map(escapeHtml).join("　")}</p>
-        </header>
+        </div>
         ${dayHtml || '<p class="vp-desc">目前尚未安排行程。</p>'}
-        <footer>悠遊小本本・行程表${stamp ? `・列印於 ${escapeHtml(stamp)}` : ""}</footer>
+        <div class="vp-footer">悠遊小本本・行程表${stamp ? `・列印於 ${escapeHtml(stamp)}` : ""}</div>
       </article>`;
   }
 
@@ -76,10 +76,11 @@
       @page { size: A4; margin: 14mm 12mm; }
       body.voyage-printing > *:not(#${ROOT_ID}) { display: none !important; }
       body.voyage-printing { background: #fff !important; }
-      body.voyage-printing #${ROOT_ID} { display: block !important; color: #1f1f1f; font: 11pt/1.55 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; }
-      #${ROOT_ID} header { border-bottom: 2px solid #1f1f1f; margin-bottom: 10pt; padding-bottom: 6pt; }
+      /* Must outrank the guest page rule body.guest-readonly-active > :not(#a):not(#b). */
+      html body.voyage-printing > div#${ROOT_ID}#${ROOT_ID} { display: block !important; color: #1f1f1f; font: 11pt/1.55 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; }
+      #${ROOT_ID} .vp-header { border-bottom: 2px solid #1f1f1f; margin-bottom: 10pt; padding-bottom: 6pt; }
       #${ROOT_ID} h1 { font-size: 20pt; margin: 0 0 2pt; }
-      #${ROOT_ID} header p { margin: 0; color: #444; }
+      #${ROOT_ID} .vp-header p { margin: 0; color: #444; }
       #${ROOT_ID} .vp-day { break-inside: auto; margin: 0 0 12pt; }
       #${ROOT_ID} h2 { font-size: 13pt; margin: 0 0 4pt; padding: 3pt 6pt; background: #f1ede6; break-after: avoid; }
       #${ROOT_ID} .vp-date { font-weight: 400; margin-left: 8pt; font-size: 10pt; }
@@ -89,7 +90,7 @@
       #${ROOT_ID} td { vertical-align: top; padding: 4pt 6pt; border-bottom: 1px solid #ddd; overflow-wrap: anywhere; }
       #${ROOT_ID} .vp-time { width: 52pt; white-space: nowrap; font-variant-numeric: tabular-nums; color: #333; }
       #${ROOT_ID} .vp-text, #${ROOT_ID} .vp-address { color: #444; font-size: 10pt; }
-      #${ROOT_ID} footer { margin-top: 12pt; font-size: 9pt; color: #777; }
+      #${ROOT_ID} .vp-footer { margin-top: 12pt; font-size: 9pt; color: #777; }
     }`;
 
   function ensureStyle(doc) {
