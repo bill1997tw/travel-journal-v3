@@ -48,6 +48,101 @@
   let foregroundSyncPromise = null;
   let foregroundSyncListenersStarted = false;
   let lastForegroundSyncAt = 0;
+  const workspaceChecks = new Map();
+  const workspacePrompts = new Map();
+
+  function displayWorkspaceSync(tripId, message, compare = false) {
+    if ((window.getActiveCloudTripId?.() || null) !== tripId) return;
+    const status = document.getElementById("workspace-sync-status");
+    if (!status) return;
+    status.hidden = !message;
+    document.getElementById("workspace-sync-message").textContent = message;
+    const button = document.getElementById("workspace-sync-compare");
+    button.hidden = !compare;
+    button.onclick = compare ? () => checkWorkspaceTrip(tripId, true) : null;
+  }
+
+  function workspaceEditing() {
+    return Boolean(document.querySelector(".modal-overlay.active, dialog[open]") ||
+      document.activeElement?.matches("#view-workspace :is(input, textarea, select, [contenteditable=true])"));
+  }
+
+  async function checkWorkspaceTrip(tripId, compare = false) {
+    const actor = state.session?.user?.id;
+    const importApi = getImportApi();
+    if (!tripId || !actor || !state.client || !importApi || document.visibilityState === "hidden") return;
+    if (!state.trips.some(trip => trip.id === tripId)) return;
+    if (workspaceChecks.has(tripId) || state.busy || state.savingTripIds.has(tripId)) return;
+    if (!navigator.onLine) {
+      displayWorkspaceSync(tripId, "目前離線，仍可查看本機版本。");
+      return;
+    }
+    const scope = localStorage.getItem("voyage_local_active_scope_v1");
+    if (scope !== window.VoyageLocalAccountVault?.accountScope(actor)) return;
+    const current = () => actor === state.session?.user?.id &&
+      scope === localStorage.getItem("voyage_local_active_scope_v1") &&
+      window.getActiveCloudTripId?.() === tripId;
+    const check = {};
+    workspaceChecks.set(tripId, check);
+    displayWorkspaceSync(tripId, "正在同步雲端…");
+    let readingCloud = true;
+    try {
+      const {data: version, error} = await state.client.from("trip_documents")
+        .select("revision").eq("trip_id", tripId).single();
+      if (error) throw error;
+      if (!current()) return;
+      const before = findImportedTrip(tripId);
+      if (!before) throw new Error("sync_multiple_linked_trips");
+      if (Number(version.revision) <= Number(before._cloud.revision ?? 0)) {
+        const draft = state.queuedDrafts.find(item => item.tripId === tripId);
+        displayWorkspaceSync(tripId, importApi.getCloudTripState(before, draft) === "current"
+          ? "已同步到雲端最新版" : "本機修改待同步");
+        return;
+      }
+      const candidate = await fetchRemoteCandidate(tripId);
+      if (!current()) return;
+      readingCloud = false;
+      const local = findImportedTrip(tripId);
+      if (!local) throw new Error("sync_multiple_linked_trips");
+      const revision = Number(candidate._cloud.revision);
+      const localRevision = Number(local._cloud.revision ?? 0);
+      const draft = state.queuedDrafts.find(item => item.tripId === tripId);
+      if (revision <= localRevision) {
+        displayWorkspaceSync(tripId, importApi.getCloudTripState(local, draft) === "current"
+          ? "已同步到雲端最新版" : "本機修改待同步");
+        return;
+      }
+      if (state.busy || state.savingTripIds.has(tripId) || workspaceEditing()) {
+        displayWorkspaceSync(tripId, "雲端有更新，完成目前編輯後會重新檢查。");
+        return;
+      }
+      window.voyageApp?.normalizeLocalTrip?.(candidate);
+      if (draft || (importApi.getCloudTripState(local) !== "current" &&
+          !importApi.hasEquivalentCloudContent(local, candidate))) {
+        state.remoteUpdates[tripId] = {revision, mode:"compare_required"};
+        displayWorkspaceSync(tripId, "本機和雲端都有修改，請選擇要保留的版本。", true);
+        if ((compare || workspacePrompts.get(tripId) !== revision) && ui?.conflictModal?.hidden &&
+            !ui.overlay.classList.contains("is-open")) {
+          workspacePrompts.set(tripId, revision);
+          await openConflictComparison(tripId, local, candidate);
+        }
+        return;
+      }
+      importApi.replaceImportedCandidate(localStorage, candidate, new Date(), {
+        id: local.id, revision: localRevision, fingerprint: importApi.fingerprintTrip(local), clean: true
+      });
+      delete state.remoteUpdates[tripId];
+      workspacePrompts.delete(tripId);
+      window.voyageApp?.rehydrateAndRender?.();
+      displayWorkspaceSync(tripId, "已同步到雲端最新版");
+    } catch (error) {
+      if (current()) displayWorkspaceSync(tripId, error.name === "QuotaExceededError"
+        ? "這台裝置儲存空間不足，雲端版本尚未載入，本機旅程仍保留。"
+        : syncUpdateMessage(error, readingCloud));
+    } finally {
+      if (workspaceChecks.get(tripId) === check) workspaceChecks.delete(tripId);
+    }
+  }
 
   function scheduleTripSave(tripId) {
     if (!tripId) return;
@@ -87,6 +182,10 @@
       automaticRemoteRefreshTimers.delete(tripId);
       const notice = state.remoteUpdates[tripId];
       if (!notice || notice.mode !== "refresh_available") return;
+      if (window.getActiveCloudTripId?.() === tripId) {
+        checkWorkspaceTrip(tripId);
+        return;
+      }
 
       if (state.busy || state.savingTripIds.has(tripId)) {
         if (attempt < 12) scheduleAutomaticRemoteRefresh(tripId, attempt + 1);
@@ -100,6 +199,11 @@
   }
 
   async function refreshCloudTripsInForeground(source = "foreground") {
+    const activeCloudTripId = window.getActiveCloudTripId?.();
+    if (activeCloudTripId) {
+      const activeCheck = checkWorkspaceTrip(activeCloudTripId);
+      if (source !== "interval") return activeCheck;
+    }
     if (
       !state.client
       || !state.session
@@ -215,6 +319,8 @@
     if (ui?.undoButton) ui.undoButton.hidden = !state.lastImportReceipt;
     findSyncUndo(scope);
     if (result.changed) {
+      workspaceChecks.clear();
+      workspacePrompts.clear();
       window.voyageApp?.rehydrateAndRender?.();
     }
     scanLocalIdentityDiagnostics();
@@ -1173,6 +1279,10 @@
       );
       return;
     }
+    if (window.getActiveCloudTripId?.() === tripId) {
+      checkWorkspaceTrip(tripId);
+      return;
+    }
 
     const localTrip = findImportedTrip(tripId);
     const queuedDraft = state.queuedDrafts.find((draft) => draft.tripId === tripId) || null;
@@ -1914,7 +2024,7 @@
     setMessage("已下載本機草稿 JSON 備份。");
   }
 
-  async function openConflictComparison(tripId, localTrip) {
+  async function openConflictComparison(tripId, localTrip, workspaceCandidate = null) {
     const importApi = getImportApi();
     const trip = state.trips.find((item) => item.id === tripId);
     if (!importApi || !trip) return;
@@ -1922,18 +2032,15 @@
     const actor = state.session?.user?.id;
     const displayed = {id:localTrip.id, revision:Number(localTrip._cloud?.revision), fingerprint:importApi.fingerprintTrip(localTrip)};
     try {
-      const { data: remoteDoc, error } = await state.client
-        .from("trip_documents")
-        .select("trip_id, schema_version, revision, state, updated_at")
-        .eq("trip_id", tripId)
-        .single();
-      if (error) throw error;
-
-      const remoteCandidateResult = importApi.normalizeCandidate(trip, remoteDoc);
-      const remoteCandidate = remoteCandidateResult.candidate;
+      const remoteCandidate = workspaceCandidate || await fetchRemoteCandidate(tripId);
       const comparison = importApi.compareTripStates(localTrip, remoteCandidate);
 
       if (!ui || !ui.conflictModal || !actor || actor !== state.session?.user?.id) return;
+      if (workspaceCandidate) {
+        if (window.getActiveCloudTripId?.() !== tripId) return;
+        ui.overlay.classList.add("is-open");
+        ui.overlay.setAttribute("aria-hidden", "false");
+      }
 
       ui.conflictContent.innerHTML = `
         <div class="account-cloud-conflict-header">
@@ -2016,6 +2123,7 @@
             renderTrips();
             ui.conflictModal.hidden = true;
             openUpdatedTrip(state.lastImportReceipt.importedTripId);
+            displayWorkspaceSync(tripId, "已同步到雲端最新版");
             setMessage("這台裝置已更新為雲端版本。原本的本機版本可用「撤銷匯入」還原。");
           } catch (err) {
             const message = syncUpdateMessage(err, readingCloud);
@@ -2034,6 +2142,7 @@
       if (closeBtn) {
         closeBtn.addEventListener("click", () => {
           ui.conflictModal.hidden = true;
+          if (workspaceCandidate) closePanel();
           setMessage("衝突視窗已關閉；本機草稿保持不變，可隨時繼續編輯。");
         });
       }
@@ -2221,6 +2330,8 @@
     stopRealtimeUpdates();
     clearAutomaticRemoteRefreshes();
     state.session = null;
+    workspaceChecks.clear();
+    workspacePrompts.clear();
     state.trips = [];
     state.archivedTrips = [];
     state.queuedDrafts = [];
@@ -2319,7 +2430,10 @@
     for (const documentRecord of documents || []) {
       const cloudTrip = tripById.get(documentRecord.trip_id);
       if (!cloudTrip) continue;
+      if (cloudTrip.id === window.getActiveCloudTripId?.()) continue;
       const candidate = importApi.normalizeCandidate(cloudTrip, documentRecord).candidate;
+      window.voyageApp?.normalizeLocalTrip?.(candidate);
+      candidate._cloud.savedFingerprint = importApi.fingerprintTrip(candidate);
       remoteCandidates.push(candidate);
       cloudRevisions[cloudTrip.id] = Number(documentRecord.revision) || 0;
       const clientTripUuid = identityApi.getClientTripUuid(candidate);
@@ -2402,6 +2516,8 @@
     await refreshQueue();
     await hydrateAuthenticatedWorkspace();
     renderTrips();
+    const activeCloudTripId = window.getActiveCloudTripId?.();
+    if (activeCloudTripId) checkWorkspaceTrip(activeCloudTripId);
   }
 
   function openPanel() {
@@ -2421,6 +2537,7 @@
 
   function closePanel() {
     if (!ui || state.busy) return;
+    ui.conflictModal.hidden = true;
     ui.overlay.classList.remove("is-open");
     ui.overlay.setAttribute("aria-hidden", "true");
   }
@@ -2757,6 +2874,14 @@
   }
 
   window.voyageAccountCloud = Object.freeze({
+    workspaceOpened(tripId) {
+      if (!tripId) displayWorkspaceSync(null, "");
+      else if (!workspaceChecks.has(tripId)) {
+        displayWorkspaceSync(tripId, "");
+        workspacePrompts.delete(tripId);
+        checkWorkspaceTrip(tripId);
+      }
+    },
     open: openPanel,
     openLedgerForLocalTrip,
     refresh: loadTrips,

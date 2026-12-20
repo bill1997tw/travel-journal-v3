@@ -1056,10 +1056,10 @@ function initData() {
     trips = JSON.parse(localTrips);
     // 防呆：確保所有屬性都存在
     trips.forEach(normalizeLocalTrip);
-    persistTrips();
+    persistTrips({ scheduleCloudSave: false });
   } else {
     trips = [];
-    persistTrips();
+    persistTrips({ scheduleCloudSave: false });
   }
 
   const localNotes = localStorage.getItem("voyage_quick_notes");
@@ -1915,10 +1915,10 @@ function deleteTrip(id) {
   }
 }
 
-function persistTrips() {
+function persistTrips({ scheduleCloudSave = true } = {}) {
   localStorage.setItem("voyage_trips", JSON.stringify(trips));
   const cloudTripId = window.getActiveCloudTripId?.();
-  if (cloudTripId) {
+  if (scheduleCloudSave && cloudTripId) {
     window.voyageAccountCloud?.scheduleTripSave?.(cloudTripId);
   }
 }
@@ -2085,11 +2085,12 @@ window.enterWorkspace = function(tripId) {
 const baseEnterWorkspace = window.enterWorkspace;
 window.enterWorkspace = function(tripId) {
   baseEnterWorkspace(tripId);
-  if (!activeTripId) return;
+  if (activeTripId !== tripId) return;
 
   window.refreshWorkspaceCloudPermissions();
   refreshResponsiveShell();
   window.scrollTo({ top: 0, behavior: "smooth" });
+  window.voyageAccountCloud?.workspaceOpened?.(window.getActiveCloudTripId?.());
 };
 
 function switchWorkspaceTab(tabId) {

@@ -37,7 +37,7 @@ test("clone retries reuse an existing owner copy instead of duplicating it", () 
 });
 
 test("clone release uses fresh script and offline cache versions", () => {
-  assert.match(configSource, /account-cloud-import\.js\?v=account_cloud_v15/);
-  assert.match(configSource, /account-cloud\.js\?v=account_cloud_v44/);
-  assert.match(serviceWorkerSource, /voyage-book-shell-v112/);
+  assert.match(configSource, /account-cloud-import\.js\?v=account_cloud_v16/);
+  assert.match(configSource, /account-cloud\.js\?v=account_cloud_v45/);
+  assert.match(serviceWorkerSource, /voyage-book-shell-v113/);
 });

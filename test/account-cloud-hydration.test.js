@@ -188,3 +188,16 @@ test("choosing cloud changes only the compared trip and keeps all four named tri
   restoreImport(storage,{backupKey:receipt.backupKey});
   assert.deepEqual(JSON.parse(storage.getItem("voyage_trips")),[local,...others]);
 });
+test("checking a clean open trip never prunes its existing draft backup", () => {
+  const {replaceImportedCandidate} = require("../account-cloud-import.js");
+  const local = localCandidate(2);
+  const storage = createStorage([local]);
+  const backup = "voyage_cloud_backup_2026-12-20T00-00-00-000Z-trip";
+  storage.setItem(backup, "draft recovery contents");
+  storage.setItem("voyage_cloud_latest_backup_key", backup);
+  const expected = {id:local.id, revision:2, fingerprint:fingerprintTrip(local), clean:true};
+  replaceImportedCandidate(storage, remoteCandidate(40,"雲端最新版"),new Date(),expected);
+  assert.equal(JSON.parse(storage.getItem("voyage_trips"))[0]._cloud.revision,40);
+  assert.equal(storage.getItem(backup),"draft recovery contents");
+  assert.equal(storage.getItem("voyage_cloud_latest_backup_key"),backup);
+});

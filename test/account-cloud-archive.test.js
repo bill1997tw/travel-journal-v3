@@ -49,7 +49,7 @@ test("archived trips stay collapsed until the owner chooses to reveal them", () 
 });
 
 test("archive release assets use a fresh cache version", () => {
-  assert.match(bootstrapSource, /account-cloud\.js\?v=v44/);
-  assert.match(configSource, /account-cloud\.js\?v=account_cloud_v44/);
+  assert.match(bootstrapSource, /account-cloud\.js\?v=v45/);
+  assert.match(configSource, /account-cloud\.js\?v=account_cloud_v45/);
   assert.match(cloudStyles, /\.account-cloud-archived-list/);
 });

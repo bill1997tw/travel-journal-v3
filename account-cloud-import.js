@@ -445,7 +445,12 @@
 
     let backupKey, previousLatestBackupKey;
     let undoRaw = previousRaw;
-    if (comparison) {
+    if (comparison?.clean) {
+      if (getCloudTripState(original) !== "current" && !hasEquivalentCloudContent(original, replacement)) {
+        throw new Error("sync_comparison_changed");
+      }
+      storage.setItem("voyage_trips", JSON.stringify(trips));
+    } else if (comparison) {
       // An explicit replacement of someone's edits requires a durable undo first.
       previousLatestBackupKey = storage.getItem(LATEST_BACKUP_KEY);
       backupKey = makeBackupKey(now) + "-trip";

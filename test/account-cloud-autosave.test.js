@@ -6,7 +6,8 @@ const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8")
 const cloudSource = fs.readFileSync(new URL("../account-cloud.js", import.meta.url), "utf8");
 
 test("all trip persistence routes through the cloud-aware helper", () => {
-  assert.match(appSource, /function persistTrips\(\)/);
+  assert.match(appSource, /function persistTrips\(\{ scheduleCloudSave = true \} = \{\}\)/);
+  assert.match(appSource, /if \(scheduleCloudSave && cloudTripId\)/);
   assert.equal(
     appSource.match(/localStorage\.setItem\("voyage_trips", JSON\.stringify\(trips\)\);/g)?.length,
     1

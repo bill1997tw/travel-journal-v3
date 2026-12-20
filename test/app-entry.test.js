@@ -96,7 +96,7 @@ test("guest share links bypass the account entry screen", () => {
 test("new devices start empty while existing voyage_trips remain untouched", () => {
   assert.match(appSource, /const localTrips = localStorage\.getItem\("voyage_trips"\)/);
   assert.match(appSource, /if \(localTrips\)[\s\S]*trips = JSON\.parse\(localTrips\)/);
-  assert.match(appSource, /else \{\s*trips = \[\];\s*persistTrips\(\)/);
+  assert.match(appSource, /else \{\s*trips = \[\];\s*persistTrips\(\{ scheduleCloudSave: false \}\)/);
   assert.match(appSource, /else \{\s*quickNotes = \[\]/);
 });
 
@@ -112,7 +112,7 @@ test("entry assets are responsive and included in the offline shell", () => {
   assert.match(entryStyles, /\.stats-bar\[hidden\]/);
   assert.match(entryStyles, /@media \(max-width: 480px\)/);
   assert.match(entryStyles, /@media \(prefers-reduced-motion: reduce\)/);
-  assert.match(workerSource, /voyage-book-shell-v112/);
+  assert.match(workerSource, /voyage-book-shell-v113/);
   assert.match(workerSource, /"\.\/app-entry\.js\?v=v41"/);
   assert.match(workerSource, /"\.\/app-entry\.css\?v=v35"/);
   assert.match(workerSource, /"\.\/exchange-rate\.js\?v=v1"/);

@@ -7565,3 +7565,14 @@ html[data-palette] :is(button, summary, select, input, textarea, a):focus-visibl
   }
   html[data-palette] .packing-delete-btn { margin-inline: -4px; }
 }
+.workspace-sync-status:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+}
+
+#workspace-sync-compare { min-height: 44px; }
