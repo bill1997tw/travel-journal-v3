@@ -2,6 +2,9 @@
 
 ## BB 派工｜同步整理與支出 API（2026-12-20）
 
+- 359/359 npm test，Chrome Connector 與手機版、離線訪客 shell v111、帳號／支出同步進預算分析通過。QA Preview bdnvbqtit、gateway 1d46fggsh，OpenAPI 12 路徑 13 操作，無效與缺金鑰 401。QA schema 先備份被更新的 CHECK 定義，再驗證金鑰筆數不變。
+- 正式回切點 dpl_H6pJLgtbkbyoFM5jfsfqaTRi5SB5。先匯出正式庫及角色，資料與角色檔皆有驗證過的本機 DPAPI 加密副本，位於使用者 voyage-prod-backups/pre-expenses-20261220-161754。拋棄式 PostgreSQL 還原旅程、收藏、金鑰與旅程政策成功，僅 Vault 擴充依賴無法在本機還原。新增 scope CHECK 後金鑰筆數不變。正式有效金鑰驗收仍由 BB 執行。
+
 - 本機乾淨時自動用雲端更新同一筆。版本不同可看差異並選用雲端版（必須先成功存下復原備份），或保留草稿、稍後處理。使用雲端版會重新確認版本、帳號、本機草稿與單一連結。可匯出草稿；不產生額外旅程。原有四本未修改或刪除，保全方案已寫在 BB 辦公室。
 - expenses:write 為新選項，不擴權現有金鑰。POST /api/v2/trips/{id}/expenses/preview 以目前 revision 預覽旅程日期內的台幣整元支出，網站批准後 POST /api/v2/expenses/commit。提交使用原子版本檢查及冪等鍵。支出走既有 ledger，預算分析跟著雲端同步。OpenAPI 增為 12 路徑 13 操作。
 - 隔離測試用虛構旅程與帳號。正式已有金鑰須由 BB 透過安全欄位取得另授權的支出金鑰，避開既有旅程資料。

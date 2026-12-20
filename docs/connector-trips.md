@@ -1,6 +1,6 @@
 # Trip & Itinerary Connector (Phase 3) — QA handoff
 
-Status: **enabled in isolated QA only** (2026-12-19). QA Supabase `agbetfwlvfqrkdkkvyoz` has `20261218090000_voyage_v2_retention.sql` and `20261218100000_voyage_v2_trips.sql`; QA Preview `voyage-book-muse-4m38pulli` (dpl_BBQbc2qTgS7y9fdpa9EUpdp5gR1L) runs with `CONNECTOR_V2_QA` and `CONNECTOR_V2_TRIPS_QA` on; the public QA gateway `https://voyage-book-muse-v2-gateway.vercel.app/api/v2` is pinned to it. BB remote acceptance passed (12/13, #2 NOT TESTED) on 2026-12-19. Production switch (owner approved 2026-12-20): `CONNECTOR_PROD_TRIPS=enabled` (exact value, Production scope only) together with the complete `CONNECTOR_V2_PRODUCTION` configuration; production still requires both migrations above, and writes stay behind the retention guard and website approval. Not yet set in production. `CONNECTOR_V2_TRIPS_QA` in Production, or `CONNECTOR_PROD_TRIPS` in Preview, disables v2 there (see `test/connector-prod-trips.test.js`).
+Status: **enabled in isolated QA only** (2026-12-19). QA Supabase `agbetfwlvfqrkdkkvyoz` has `20261218090000_voyage_v2_retention.sql` and `20261218100000_voyage_v2_trips.sql`; QA Preview `voyage-book-muse-bdnvbqtit` (dpl_GjyiA5UCqHT4e5EaLAgVJQdc1eDD) runs with `CONNECTOR_V2_QA` and `CONNECTOR_V2_TRIPS_QA` on; the public QA gateway `https://voyage-book-muse-v2-gateway.vercel.app/api/v2` is pinned to it. BB remote acceptance passed (12/13, #2 NOT TESTED) on 2026-12-19. Production switch (owner approved 2026-12-20): `CONNECTOR_PROD_TRIPS=enabled` (exact value, Production scope only) together with the complete `CONNECTOR_V2_PRODUCTION` configuration; production still requires both migrations above, and writes stay behind the retention guard and website approval. Not yet set in production. `CONNECTOR_V2_TRIPS_QA` in Production, or `CONNECTOR_PROD_TRIPS` in Preview, disables v2 there (see `test/connector-prod-trips.test.js`).
 
 ## Model (same guarantees as Phase 2 favorites)
 
@@ -40,3 +40,8 @@ Status: **enabled in isolated QA only** (2026-12-19). QA Supabase `agbetfwlvfqrk
 - Editors (not only owners) may issue write keys for shared trips — mirrors the website's edit permission. Other members see the change after approval.
 - Item free-text `content` is excluded from both read and write (may contain booking references).
 - No delete operations.
+# 新增支出
+
+新的旅程金鑰可勾選 `expenses:write`，既有金鑰的授權維持原樣。透過 `trips:read` 取得要記帳的旅程與目前的 `revision`，以 `POST /trips/{id}/expenses/preview` 送出 `revision`、台幣整元 `amount`、`category`、位於旅程期間的 `date`（YYYY-MM-DD）與選填的 `notes`。可用類別為住宿、交通、餐飲、景點、購物、雜支。
+
+由網站帳號查看、批准後，以同一把金鑰呼叫 `POST /expenses/commit`，送出 `previewId` 和 UUID 格式的 `idempotencyKey`。重試使用同一個冪等鍵。若旅程版本已變動，回 409 並重新產生預覽。提交成功後支出進入旅程的記帳與預算分析。
