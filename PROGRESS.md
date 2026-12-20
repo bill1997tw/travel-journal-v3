@@ -1,5 +1,12 @@
 # 悠遊小本本 Voyage Book｜工程交接
 
+## 風格擴充、旅伴邀請與收藏串接（2026-12-20）
+
+- 風格層獨立於原有四種色票與明暗。經典預設保留，另有 2D-HD 像素、日本手帳、歐式日記。Chrome 四尺寸、四色票、風格持久化、收藏文字對比及 44px 選項通過。截圖在使用者 Documents/Voyage-Book/style-layer。
+- 旅程擁有者可建 24 小時一次性「可看／可改」連結。新連結取代同旅程未使用舊連結；朋友登入後檢視並確認，既有旅伴角色不被改寫。網址片段移除後暫存同分頁。唯讀接受後顯示行程。資料庫只新增邀請表與三個網站 Auth RPC，RLS 已開、anon 與 Connector 角色沒有授權。
+- 收藏頁可開啟 AI 管理的收藏金鑰設定，補上各用途 scope 與安全欄位文字。僅一趟可編輯旅程時一鍵加入 DAY 1，複製卡片名稱、類型與地點；多趟仍選擇。重按不重複，邊界重新檢查編輯權限。
+- 正式資料庫與角色加密備份為本機使用者目錄 voyage-prod-backups/pre-invites-20261220-235235，核對解密與資料庫 TOC。QA 完成 schema 前置備份及新增物件驗證。Connector OpenAPI 無變更。
+
 ## 體驗優化批次（2026-12-20）
 
 - npm test 363/363、Chrome Connector、手機、主題 40 組、帳號與工作區還原、新手上手、離線 shell v114、語法、Graft 和 diff 通過。隔離 Preview 8l1vej8z0，gateway nqsnixjfi，OpenAPI 13 路徑 14 操作及 401 回歸通過。無 migration。

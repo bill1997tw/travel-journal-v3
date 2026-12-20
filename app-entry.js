@@ -24,6 +24,26 @@
   const guestButton = document.getElementById("app-entry-guest-btn");
   const guestOptions = document.getElementById("app-entry-guest-options");
   const tabButtons = [...document.querySelectorAll("[data-entry-tab]")];
+  const inviteKey = "voyage_pending_trip_invite_v1";
+  let pendingInvite = null;
+  try { pendingInvite = sessionStorage.getItem(inviteKey); } catch {}
+  const inviteFragment = location.hash.match(/^#trip-invite=([0-9a-f]{64})$/);
+  if (inviteFragment) {
+    pendingInvite = inviteFragment[1];
+    try { sessionStorage.setItem(inviteKey,pendingInvite); } catch {}
+    history.replaceState(history.state, "", location.pathname + location.search);
+  }
+  window.VoyageTripInvite = Object.freeze({
+    token: () => pendingInvite,
+    clear() {
+      pendingInvite = null;
+      try { sessionStorage.removeItem(inviteKey); } catch {}
+      const hint = document.getElementById("app-entry-trip-invite");
+      if (hint) hint.hidden = true;
+    }
+  });
+  const inviteHint = document.getElementById("app-entry-trip-invite");
+  if (inviteHint) inviteHint.hidden = !pendingInvite;
   let client = null;
   let busy = false;
 

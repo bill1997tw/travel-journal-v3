@@ -3,7 +3,7 @@
   if (bootstrapConfig.cloudMode === "account") {
     const loadAccountCloud = () => {
       const accountScript = document.createElement("script");
-      accountScript.src = bootstrapConfig.accountCloudScript || "account-cloud.js?v=v45";
+      accountScript.src = bootstrapConfig.accountCloudScript || "account-cloud.js?v=v46";
       accountScript.defer = true;
       accountScript.dataset.voyageCloudMode = "account";
       accountScript.addEventListener("error", () => {

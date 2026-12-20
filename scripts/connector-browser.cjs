@@ -69,6 +69,7 @@ const assert=require("node:assert/strict");
         assert.equal((await request("favorites",secret)).statusCode,401);
         if(width===390){
           const write=panel.locator("section");
+          await write.getByText("給 BB：先選收藏資料夾",{exact:false}).waitFor();
           await write.getByRole("combobox").selectOption(collectionA);
           await write.getByText("提出收藏新增／編輯").locator("input").check();
           await write.getByRole("button",{name:"建立 24 小時收藏金鑰"}).click();

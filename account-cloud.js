@@ -48,6 +48,7 @@
   let foregroundSyncPromise = null;
   let foregroundSyncListenersStarted = false;
   let lastForegroundSyncAt = 0;
+  let reviewedInvite = null;
   const workspaceChecks = new Map();
   const workspacePrompts = new Map();
 
@@ -734,6 +735,15 @@
     ui.collaborationSection.hidden = true;
     ui.collaborationContent.replaceChildren();
     ui.collaborationEmail.value = "";
+    resetCollaboratorLink();
+  }
+
+  function resetCollaboratorLink() {
+    const form = ui?.collaborationSection.querySelector(".account-cloud-link-form");
+    if (!form) return;
+    form.querySelector(".account-cloud-invite-link").hidden = true;
+    form.querySelector(".account-cloud-invite-link input").value = "";
+    form.querySelector("[role=status]").textContent = "";
   }
 
   function renderCollaboration() {
@@ -790,6 +800,7 @@
     if (!state.client || !state.session || !trip || getRole(trip) !== "owner" || state.busy) return;
     setBusy(true);
     if (!options.preserveMessage) setMessage("");
+    if (state.collaborationTripId !== tripId) resetCollaboratorLink();
     state.collaborationTripId = tripId;
     try {
       const { data, error } = await state.client
@@ -832,6 +843,105 @@
       setBusy(false);
     }
     await loadCollaboration(tripId, { preserveMessage: true });
+  }
+
+  async function createCollaboratorLink(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const tripId = state.collaborationTripId;
+    const actor = state.session?.user?.id;
+    if (!tripId || !actor || state.busy) return;
+    const message = form.querySelector("[role=status]");
+    const output = form.querySelector(".account-cloud-invite-link");
+    output.hidden = true;
+    output.querySelector("input").value = "";
+    setBusy(true);
+    message.textContent = "正在建立邀請連結…";
+    try {
+      const {data:token,error} = await state.client.rpc("create_trip_link_invite", {
+        target_trip_id: tripId, requested_role: form.elements.inviteRole.value
+      });
+      if (actor !== state.session?.user?.id || tripId !== state.collaborationTripId) return;
+      if (error || !/^[0-9a-f]{64}$/.test(token || "")) throw new Error("invite_creation_failed");
+      output.querySelector("input").value = new URL("/#trip-invite="+token, location.origin).href;
+      output.hidden = false;
+      message.textContent = "可把連結傳給一位朋友。連結有效 24 小時，接受後即失效。";
+    } catch {
+      message.textContent = "無法建立邀請。請確認網路連線與旅程擁有者權限，再試一次。";
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reviewCollaboratorLink() {
+    const token = window.VoyageTripInvite?.token();
+    const actor = state.session?.user?.id;
+    const dialog = document.getElementById("trip-link-invite-dialog");
+    if (!token || !actor || !state.client || !dialog || reviewedInvite?.actor === actor) return;
+    reviewedInvite = {actor};
+    const text = document.getElementById("trip-link-invite-summary");
+    const accept = document.getElementById("trip-link-invite-accept");
+    accept.hidden = true;
+    text.textContent = "正在確認邀請…";
+    if (!dialog.open) dialog.showModal();
+    const sameSession = () => actor === state.session?.user?.id && token === window.VoyageTripInvite?.token();
+    try {
+      const {data,error} = await state.client.rpc("preview_trip_link_invite", {invite_token:token});
+      if (!sameSession()) return;
+      if (error || !data) {
+        if (error?.code === "P0002") {
+          text.textContent = "這份邀請已過期、用過或被取代。請旅程擁有者傳新的連結。";
+          window.VoyageTripInvite.clear();
+        } else throw new Error("invite_preview_failed");
+        return;
+      }
+      const role = data.role === "editor" ? "可看也可改旅程內容" : "可看旅程，無法修改";
+      text.textContent = `你受邀加入「${data.title}」。接受後${role}。`;
+      accept.textContent = "接受邀請";
+      accept.hidden = false;
+      accept.disabled = false;
+      accept.onclick = async () => {
+        if (!sameSession()) return;
+        accept.disabled = true;
+        try {
+          const {data:joined,error:joinError} = await state.client.rpc("accept_trip_link_invite", {invite_token:token});
+          if (!sameSession()) return;
+          if (joinError || !joined?.trip_id) {
+            if (joinError?.code === "P0002") {
+              text.textContent = "這份邀請已失效，請旅程擁有者傳新的連結。";
+              window.VoyageTripInvite.clear();
+              accept.hidden = true;
+            } else text.textContent = "暫時無法接受邀請，請確認網路後再試。";
+            return;
+          }
+          window.VoyageTripInvite.clear();
+          accept.hidden = true;
+          text.textContent = "已加入旅程。請稍候，正在開啟。";
+          await loadTrips();
+          if (actor !== state.session?.user?.id) return;
+          dialog.close();
+          const local = findImportedTrip(joined.trip_id);
+          if (local && joined.role !== "viewer") openUpdatedTrip(local.id);
+          else {
+            openPanel();
+            await previewTrip(joined.trip_id);
+            setMessage("已加入旅程。下方是旅程的唯讀行程。");
+          }
+        } catch {
+          text.textContent = window.VoyageTripInvite.token()
+            ? "暫時無法接受邀請，請確認網路後再試。"
+            : "已加入旅程，暫時無法開啟。請重新整理雲端旅程清單。";
+        } finally {
+          accept.disabled = false;
+        }
+      };
+    } catch {
+      text.textContent = "暫時無法讀取邀請，請確認網路後重試。";
+      accept.textContent = "重新讀取邀請";
+      accept.disabled = false;
+      accept.hidden = false;
+      accept.onclick = () => { reviewedInvite = null; reviewCollaboratorLink(); };
+    }
   }
 
   async function updateCollaboratorRole(userId, role) {
@@ -1854,6 +1964,12 @@
     const canImport = state.previewRole === "owner" || state.previewRole === "editor";
     const linked = findImportedTrip(result.candidate._cloud.tripId);
     const newer = linked && summary.revision > Number(linked._cloud.revision);
+    const readOnlyDays = !canImport && Array.isArray(result.candidate.itinerary?.days)
+      ? result.candidate.itinerary.days.map((day,index) => {
+        const items = Array.isArray(day?.items) ? day.items : [];
+        return `<h5>第 ${index+1} 天 ${escapeHtml(day?.theme || "")}</h5><ul>${items.map(item =>
+          `<li>${escapeHtml(item?.time || "")} ${escapeHtml(item?.title || "")}</li>`).join("")}</ul>`;
+      }).join("") : "";
     ui.previewContent.innerHTML = `
       <dl class="account-cloud-preview-grid">
         <div><dt>旅程</dt><dd>${escapeHtml(summary.title)}</dd></div>
@@ -1863,6 +1979,7 @@
         <div><dt>代墊筆數</dt><dd>${summary.advances}</dd></div>
         <div><dt>雲端版本</dt><dd>revision ${summary.revision}</dd></div>
       </dl>
+      ${readOnlyDays}
       ${warnings.map((warning) => `<p class="account-cloud-warning">${escapeHtml(warning)}</p>`).join("")}
       <p class="account-cloud-import-note">
         ${canImport
@@ -2324,12 +2441,16 @@
     setStatus(signedIn ? `${maskedEmail} 已連線` : "本機模式（資料安全保留）", signedIn ? "live" : "neutral");
     renderTrips();
     renderCloudHomeTrips();
+    if (state.session) reviewCollaboratorLink();
   }
 
   function clearSignedOutState() {
     stopRealtimeUpdates();
     clearAutomaticRemoteRefreshes();
     state.session = null;
+    reviewedInvite = null;
+    const inviteDialog = document.getElementById("trip-link-invite-dialog");
+    if (inviteDialog?.open) inviteDialog.close();
     workspaceChecks.clear();
     workspacePrompts.clear();
     state.trips = [];
@@ -2680,8 +2801,19 @@
             <button type="button" class="account-cloud-collaboration-close" aria-label="關閉旅伴權限">✕</button>
           </div>
           <p class="account-cloud-collaboration-note">
-            Editor 可查看並編輯這趟旅程；Viewer 登入後只能查看。免登入旅伴請使用「免登入唯讀分享」連結。
+            選「可看」讓朋友查看行程，或選「可改」讓朋友一起編輯。朋友需登入並接受邀請。
           </p>
+          <form class="account-cloud-link-form">
+            <label>旅伴權限 <select name="inviteRole"><option value="viewer">可看</option><option value="editor">可改</option></select></label>
+            <button type="submit" class="btn btn-primary">建立邀請連結</button>
+            <p role="status"></p>
+            <div class="account-cloud-invite-link" hidden>
+              <label>一次性邀請連結 <input class="form-input" readonly></label>
+              <button type="button" class="btn btn-secondary">複製連結</button>
+              <p>為同一趟旅程建立新連結會使先前未使用的連結失效。</p>
+            </div>
+          </form>
+          <details><summary>依已註冊信箱加入</summary>
           <form class="account-cloud-collaboration-form">
             <label>
               旅伴的註冊信箱
@@ -2696,6 +2828,7 @@
             </label>
             <button type="submit" class="btn btn-primary">加入旅伴</button>
           </form>
+          </details>
           <div class="account-cloud-collaboration-content"></div>
         </section>
         <section class="account-cloud-ledger" hidden>
@@ -2794,6 +2927,19 @@
     });
     ui.signOutButton.addEventListener("click", signOut);
     ui.collaborationForm.addEventListener("submit", inviteCollaborator);
+    const linkForm = ui.collaborationSection.querySelector(".account-cloud-link-form");
+    linkForm.addEventListener("submit", createCollaboratorLink);
+    linkForm.querySelector(".account-cloud-invite-link button").addEventListener("click", async () => {
+      const field = linkForm.querySelector(".account-cloud-invite-link input");
+      const message = linkForm.querySelector("[role=status]");
+      try {
+        await navigator.clipboard.writeText(field.value);
+        message.textContent = "已複製邀請連結。";
+      } catch {
+        field.select();
+        message.textContent = "已選取連結，可手動複製。";
+      }
+    });
     ui.collaborationCloseButton.addEventListener("click", closeCollaboration);
     ui.previewCloseButton.addEventListener("click", closePreview);
     ui.importButton.addEventListener("click", importPreview);

@@ -13,8 +13,8 @@ const favoritesView = html.slice(html.indexOf('<section id="view-favorites"'), h
 test("favorites v2 stylesheet is loaded after index.css and cached offline", () => {
   assert.ok(html.indexOf("favorites-v2.css?v=v3") > html.indexOf("index.css?v="), "loaded after index.css");
   assert.match(sw, /"\.\/favorites-v2\.css\?v=v3"/u);
-  assert.match(html, /account-favorites\.js\?v=v11/u);
-  assert.match(sw, /account-favorites\.js\?v=v11/u);
+  assert.match(html, /account-favorites\.js\?v=v12/u);
+  assert.match(sw, /account-favorites\.js\?v=v12/u);
 });
 
 test("favorite surfaces and text use the shared theme tokens", () => {

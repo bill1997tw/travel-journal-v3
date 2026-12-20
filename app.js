@@ -1115,6 +1115,9 @@ function setupEventListeners() {
     if (event.target.name === "voyage-palette" && VoyagePalette.preview(event.target.value)) {
       try { localStorage.setItem("voyage_palette_v1", event.target.value); } catch {}
     }
+    if (event.target.name === "voyage-style" && applyTravelStyle(event.target.value)) {
+      try { localStorage.setItem("voyage_style_v1", event.target.value); } catch {}
+    }
     if (event.target.id === "appearance-dark") toggleTheme();
   });
   window.addEventListener("resize", refreshResponsiveShell);
@@ -1626,10 +1629,21 @@ window.VoyagePalette = Object.freeze({
 });
 
 // --- 主題切換 (日夜模式) ---
+function applyTravelStyle(name) {
+  if (!["classic", "pixel", "journal", "europe"].includes(name)) return false;
+  document.documentElement.dataset.travelStyle = name;
+  document.querySelector(`input[name="voyage-style"][value="${name}"]`).checked = true;
+  return true;
+}
+
 function setupTheme() {
-  let palette;
-  try { palette = localStorage.getItem("voyage_palette_v1"); } catch {}
+  let palette, style;
+  try {
+    palette = localStorage.getItem("voyage_palette_v1");
+    style = localStorage.getItem("voyage_style_v1");
+  } catch {}
   if (!VoyagePalette.preview(palette)) VoyagePalette.reset();
+  if (!applyTravelStyle(style)) applyTravelStyle("classic");
   const currentTheme = localStorage.getItem("theme") || "light";
   document.documentElement.setAttribute("data-theme", currentTheme);
   updateThemeIcons(currentTheme);
@@ -8780,6 +8794,9 @@ window.voyageApp = {
   addFavoriteSnapshotToTrip(tripId, dayNum, time, favorite) {
     const trip = trips.find(item => item.id === tripId);
     if (!trip || !favorite?.title) return false;
+    const cloudTripId = trip._cloud?.tripId;
+    if (cloudTripId && !["owner","editor"].includes(window.voyageAccountCloud?.getRoleForTrip?.(cloudTripId))) return false;
+    const previous = structuredClone(trip.itinerary);
     const maxDay = Math.max(1, parseInt(trip.duration) || 1);
     const targetDay = Math.min(Math.max(parseInt(dayNum) || 1, 1), maxDay);
     pushItineraryHistorySnapshot(trip, { activeDay: targetDay });
@@ -8815,8 +8832,19 @@ window.voyageApp = {
       hours: "",
       favoriteSnapshotId: String(favorite.id || "")
     });
-    persistTrips();
+    try {
+      persistTrips({scheduleCloudSave:false});
+    } catch (error) {
+      trip.itinerary = previous;
+      throw error;
+    }
+    if (cloudTripId) window.voyageAccountCloud?.scheduleTripSave?.(cloudTripId);
     return true;
+  },
+  hasFavoriteSnapshotOnDay(tripId, day, favoriteId) {
+    const trip = trips.find(item => item.id === tripId);
+    return Boolean(trip?.itinerary?.days.find(row => row.dayNum === day)?.items
+      .some(item => item.favoriteSnapshotId === favoriteId));
   },
   hasFavoriteSnapshotInGuide(tripId, favoriteId) {
     const trip = trips.find(item => item.id === tripId);

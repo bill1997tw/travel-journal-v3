@@ -320,12 +320,15 @@
       button.addEventListener("click", () => openSheet(button.dataset.favoriteMore));
     });
     ui.grid.querySelectorAll("[data-favorite-add-trip]").forEach(button => {
-      button.addEventListener("click", () => openTripModal(button.dataset.favoriteAddTrip, "itinerary"));
+      const targets = window.voyageApp?.getFavoriteTripTargets?.() || [];
+      if (targets.length === 1) button.title = `加入「${targets[0].title}」DAY 1`;
+      button.addEventListener("click", () => quickAddFavorite(button.dataset.favoriteAddTrip));
     });
   }
 
   function render() {
     if (!ui) return;
+    document.getElementById("favorite-connector-open").hidden = !state.user;
     const dashboardCount = document.getElementById("dashboard-favorites-count");
     if (dashboardCount) {
       dashboardCount.textContent = state.user && state.items.length
@@ -760,6 +763,27 @@
     const trip = targets.find(item => item.id === ui.tripSelect.value);
     const duration = trip?.duration || 1;
     ui.tripDay.innerHTML = Array.from({ length: duration }, (_, index) => `<option value="${index + 1}">DAY ${index + 1}</option>`).join("");
+  }
+
+  function quickAddFavorite(itemId) {
+    const targets = window.voyageApp?.getFavoriteTripTargets?.() || [];
+    if (targets.length !== 1) return openTripModal(itemId, "itinerary");
+    const [trip] = targets;
+    const item = state.items.find(candidate => candidate.id === itemId);
+    if (!item) return;
+    if (window.voyageApp?.hasFavoriteSnapshotOnDay?.(trip.id, 1, item.id)) {
+      showToast(`已經在「${trip.title}」DAY 1。`, "info");
+      return;
+    }
+    // Quick add only copies the place details that the user can see on the card.
+    const snapshot = {id:item.id,title:item.title,kind:item.kind,location:item.location};
+    try {
+      if (window.voyageApp?.addFavoriteSnapshotToTrip?.(trip.id, 1, "12:00", snapshot)) {
+        showToast(`已加入「${trip.title}」DAY 1。`, "success");
+      } else showToast("無法加入行程，請確認旅程的編輯權限。", "error");
+    } catch {
+      showToast("這台裝置暫時無法寫入行程，請確認儲存空間。", "error");
+    }
   }
 
   function openTripModal(itemId, mode = "itinerary") {

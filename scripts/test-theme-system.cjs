@@ -89,7 +89,7 @@ async function main() {
           if (checkbox.checked !== (mode === "dark")) checkbox.click();
         }, mode);
         for (const palette of choices) {
-          await dialog.locator('input[value="' + palette + '"]').check();
+          await dialog.locator('input[name="voyage-palette"][value="' + palette + '"]').check();
           assert.equal(await page.locator("html").getAttribute("data-theme"),mode);
           await dialog.getByRole("button",{name:"完成"}).click();
           const result = await page.evaluate(() => {
@@ -122,9 +122,19 @@ async function main() {
           for (const view of ["dashboard","trips","favorites","budget"]) {
             await page.evaluate(view=>switchView(view), view);
             if (view === "favorites") {
-              await page.getByText("小巷咖啡店",{exact:true}).waitFor();
+              await page.locator("#view-favorites").getByText("小巷咖啡店",{exact:true}).waitFor();
               await minTarget(page.locator(".favorite-add-trip").first());
               assert.equal(await page.locator(".ticket-perforation").first().isVisible(), ["classic","mint"].includes(palette));
+              if (palette==="classic" && mode==="light") {
+                await page.locator(".favorite-add-trip").first().click();
+                await page.locator(".favorite-add-trip").first().click();
+                assert.equal(await page.locator("#favorite-trip-modal").isVisible(),false);
+                const added=await page.evaluate(()=>trips[0].itinerary.days.find(day=>day.dayNum===1).items.filter(
+                  item=>item.favoriteSnapshotId==="00000000-0000-4000-8000-000000000002"));
+                assert.equal(added.length,1);
+                assert.equal(added[0].title,"小巷咖啡店");
+                assert.doesNotMatch(added[0].content,/旅行筆記/);
+              }
             }
             await fits(view);
             if (shots && [390,1280].includes(width) && view!=="budget")

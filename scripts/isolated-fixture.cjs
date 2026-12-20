@@ -19,7 +19,7 @@ async function fixture({v2Enabled=false,parameterEncoder=(_sql,params)=>params,h
     create table profiles(user_id uuid primary key, retired_at timestamptz);
     create table trips(id uuid primary key,title text,destination text,start_date date,end_date date,
       base_currency text default 'TWD',archived_at timestamptz);
-    create table trip_members(trip_id uuid,user_id uuid,role text);
+    create table trip_members(trip_id uuid,user_id uuid,role text,unique (trip_id,user_id));
     create table trip_documents(trip_id uuid,state jsonb,schema_version int not null default 1,
       revision bigint not null default 0,updated_by uuid);
     create table trip_change_log(trip_id uuid,actor_id uuid,revision bigint,action text);

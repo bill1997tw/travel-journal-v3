@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>悠遊小本本 Voyage Book | 您的專屬旅行規劃與分帳管家</title>
   <meta name="description" content="悠遊小本本是一個為自助旅行與重機愛好者設計的精美企劃工具，包含詳細日程、景點與餐廳備案庫、行李打包清單、多人費用代墊分帳以及回憶日記。">
-  <link rel="stylesheet" href="index.css?v=v57">
+  <link rel="stylesheet" href="index.css?v=v58">
   <link rel="stylesheet" href="cloud-sync.css?v=v40">
   <link rel="stylesheet" href="app-entry.css?v=v35">
   <link rel="stylesheet" href="assistant.css?v=v1">
@@ -116,6 +116,7 @@
           <button type="submit" class="btn btn-primary">儲存新密碼</button>
         </form>
 
+        <p id="app-entry-trip-invite" class="app-entry-form-intro" hidden>你收到了旅伴邀請。請登入或註冊，再確認旅程和邀請權限。</p>
         <div class="app-entry-message" id="app-entry-message" role="alert"></div>
         <div id="app-entry-guest-options">
           <div class="app-entry-divider"><span>或</span></div>
@@ -285,6 +286,7 @@
               <span class="favorites-eyebrow">MY TRAVEL COLLECTION</span>
               <h1>收藏日記</h1>
               <p>把路上遇見的好地方先收好，排旅程時再一鍵放進 DAY 行程。</p>
+              <button type="button" id="favorite-connector-open" class="btn btn-secondary account-cloud-assistant" data-assistant-section="favorites" hidden>設定收藏串接</button>
             </div>
             <button type="button" class="btn btn-primary" id="favorite-add-btn"><svg class="fav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>新增收藏</span></button>
           </header>
@@ -2521,25 +2523,41 @@
       <label><input type="radio" name="voyage-palette" value="mint"><span>薄荷手帳</span></label>
       <label><input type="radio" name="voyage-palette" value="japan"><span>日系旅行日記</span></label>
     </fieldset>
+    <fieldset class="appearance-options">
+      <legend>版面風格</legend>
+      <label><input type="radio" name="voyage-style" value="classic"><span>經典旅遊手帳</span></label>
+      <label><input type="radio" name="voyage-style" value="pixel"><span>2D-HD 像素風</span></label>
+      <label><input type="radio" name="voyage-style" value="journal"><span>日本手帳風</span></label>
+      <label><input type="radio" name="voyage-style" value="europe"><span>歐式日記風</span></label>
+    </fieldset>
     <label class="appearance-mode"><input id="appearance-dark" type="checkbox"> 深色模式</label>
+  </dialog>
+
+  <dialog id="trip-link-invite-dialog" class="appearance-settings" aria-labelledby="trip-link-invite-title">
+    <h2 id="trip-link-invite-title">旅伴邀請</h2>
+    <p id="trip-link-invite-summary" role="status"></p>
+    <div class="appearance-heading">
+      <form method="dialog"><button class="btn btn-secondary">稍後再說</button></form>
+      <button id="trip-link-invite-accept" type="button" class="btn btn-primary" hidden>接受邀請</button>
+    </div>
   </dialog>
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
-  <script src="app-entry.js?v=v41"></script>
+  <script src="app-entry.js?v=v42"></script>
   <script src="mobile-viewport.js?v=v4"></script>
   <script src="trip-identity.js?v=v1"></script>
   <script src="local-account-vault.js?v=v2"></script>
-  <script src="cloud-sync.js?v=v50"></script>
+  <script src="cloud-sync.js?v=v51"></script>
   <script src="tag-chips.js?v=v1"></script>
   <script src="itinerary-time.js?v=v1"></script>
   <script type="module" src="account-cloud-share.js?v=v16"></script>
   <script src="exchange-rate.js?v=v1"></script>
   <script src="media-uploader.js?v=v3"></script>
   <script src="workspace-memory.js?v=v2"></script>
-  <script src="app.js?v=v62"></script>
-  <script src="account-favorites.js?v=v11"></script>
-  <script src="assistant.js?v=v8"></script>
+  <script src="app.js?v=v63"></script>
+  <script src="account-favorites.js?v=v12"></script>
+  <script src="assistant.js?v=v9"></script>
 </body>
 </html>

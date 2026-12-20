@@ -7581,3 +7581,66 @@ html[data-palette] :is(button, summary, select, input, textarea, a):focus-visibl
 .assistant-form-feedback:empty { display: none; }
 .assistant-approval { margin-bottom: 1rem; }
 .assistant-approval article { padding: .6rem 0; border-bottom: 1px solid var(--border-color); }
+.appearance-settings .appearance-options label { min-width: 44px; }
+
+/* Decorations use the selected palette but never sit behind text within a control. */
+:root[data-travel-style="pixel"] {
+  --travel-heading-font: "Cascadia Mono", "Noto Sans TC", monospace;
+  --travel-radius: 3px;
+  --travel-border: 2px solid var(--accent-color);
+  --travel-frame: 4px 4px 0 var(--border-color);
+  --travel-pattern: conic-gradient(from 90deg, var(--accent-light) 25%, transparent 0 50%, var(--accent-light) 0 75%, transparent 0);
+  --travel-pattern-size: 16px 16px;
+  --travel-ornament: "▪ ▫ ▪";
+}
+
+:root[data-travel-style="journal"] {
+  --travel-heading-font: "Noto Sans TC", "Yu Gothic", sans-serif;
+  --travel-radius: 12px 20px 16px 20px;
+  --travel-border: 1px dashed var(--accent-color);
+  --travel-frame: 0 4px 0 var(--badge-bg);
+  --travel-pattern: radial-gradient(var(--accent-light) 1px, transparent 1.5px);
+  --travel-pattern-size: 12px 12px;
+  --travel-ornament: "／／／";
+}
+
+:root[data-travel-style="europe"] {
+  --travel-heading-font: Georgia, "Noto Serif TC", serif;
+  --travel-radius: 6px;
+  --travel-border: 3px double var(--accent-color);
+  --travel-frame: inset 0 0 0 3px var(--badge-bg);
+  --travel-pattern: repeating-linear-gradient(38deg, var(--accent-light) 0 1px, transparent 1px 8px);
+  --travel-pattern-size: auto;
+  --travel-ornament: "❧";
+}
+
+html[data-travel-style]:not([data-travel-style="classic"]) body {
+  background-image: var(--travel-pattern);
+  background-size: var(--travel-pattern-size);
+}
+
+html[data-travel-style]:not([data-travel-style="classic"]) :is(main h1, main h2, .appearance-heading h2) {
+  font-family: var(--travel-heading-font);
+}
+
+html[data-travel-style]:not([data-travel-style="classic"]) :is(.stat-card, .trip-card, .dashboard-favorites-entry, .appearance-settings) {
+  border: var(--travel-border);
+  border-radius: var(--travel-radius);
+  box-shadow: var(--travel-frame);
+}
+
+html[data-travel-style]:not([data-travel-style="classic"]) .dashboard-favorites-icon {
+  border-radius: var(--travel-radius);
+}
+
+html[data-travel-style]:not([data-travel-style="classic"]) .appearance-heading h2::before {
+  content: var(--travel-ornament) / "";
+  color: var(--accent-color);
+  font-size: .8em;
+  margin-inline-end: .45em;
+}
+#trip-link-invite-dialog .btn,
+.account-cloud-link-form :is(button,select,input),
+#favorite-connector-open { min-height:44px; min-width:44px; }
+.account-cloud-link-form { display:grid; gap:.5rem; margin-block:.75rem; }
+.account-cloud-invite-link:not([hidden]) { display:grid; gap:.5rem; }

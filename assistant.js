@@ -20,7 +20,7 @@
       field?.scrollIntoView({block:"nearest"});
     };
   }
-  async function open() {
+  async function open(preferredSection) {
     if (active) return;
     const client=window.getVoyageSupabaseClient?.();
     if (!client) return;
@@ -88,6 +88,7 @@
       const section=element("section");
       section.append(element("h3",readOnlyManager?"收藏寫入（隔離測試）":"收藏寫入"),
         element("p","每把金鑰只限一個收藏資料夾，有效 24 小時。每次寫入都需要本人批准預覽。"));
+      section.append(element("p","給 BB：先選收藏資料夾，只查看請勾「讀取收藏」。要新增或編輯才另勾寫入；要改個人評分才勾評分。金鑰建立後填入 BB 的安全憑證欄位。"));
       const form=element("form");
       const collection=element("select",null,{required:true,className:"form-input"});
       collection.append(element("option","請選擇收藏資料夾",{value:""}));
@@ -252,6 +253,7 @@
       };
       content.prepend(approval);
       content.append(section);
+      if (preferredSection==="favorites") section.scrollIntoView({block:"start"});
     }
     function failed(err) {
       status.textContent=err.message;
@@ -333,6 +335,7 @@
     load().catch(failed);
   }
   document.addEventListener("click",event=>{
-    if (event.target.closest(".account-cloud-assistant")) open();
+    const trigger=event.target.closest(".account-cloud-assistant");
+    if(trigger) open(trigger.dataset.assistantSection);
   });
 })();
