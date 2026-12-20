@@ -2,6 +2,8 @@
 
 ## 體驗優化批次（2026-12-20）
 
+- npm test 363/363、Chrome Connector、手機、主題 40 組、帳號與工作區還原、新手上手、離線 shell v114、語法、Graft 和 diff 通過。隔離 Preview 8l1vej8z0，gateway nqsnixjfi，OpenAPI 13 路徑 14 操作及 401 回歸通過。無 migration。
+
 - T1/T2 收藏卡與控制項改用主題色。Chrome 四款明暗與五尺寸驗證實際卡片文字對比 4.5:1；截圖在本機 Documents/Voyage-Book/experience-contrast。
 - 建金鑰錯誤就地提示與聚焦漏勾欄位。AI 管理頁頂部顯示本人待批准的有效預覽，手動輸入折疊。第一趟旅程只需名稱、目的地、起訖，建立後直接進入原工作區，儲存規則沿用現行本機流程。
 - 手機底欄高亮跟隨實際分頁，還原清單時正確反映。支出修改及刪除走現有 scope 與既有 commit，新增編輯預覽路徑。既有支出內容限本人審核，不做 schema 變更。不得對正式資料做 QA 寫入。

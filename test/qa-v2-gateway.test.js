@@ -3,7 +3,7 @@ const assert=require("node:assert/strict");
 const {randomUUID}=require("node:crypto");
 const {fixture,collectionA}=require("../scripts/isolated-fixture.cjs");
 const origin="https://voyage-book-muse-v2-gateway.vercel.app";
-const upstream="https://voyage-book-muse-bdnvbqtit-bill1997tws-projects.vercel.app";
+const upstream="https://voyage-book-muse-8l1vej8z0-bill1997tws-projects.vercel.app";
 const gateway=opts=>require("../qa-v2-gateway/gateway.cjs").createGateway({origin,upstream,oidc:async()=>"service-oidc",...opts});
 const request=(path,method="GET",body,headers={})=>new Request(origin+path,{method,
   headers:{...(body&&{"content-type":"application/json"}),...headers},body:body&&JSON.stringify(body)});
