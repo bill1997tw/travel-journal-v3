@@ -392,7 +392,7 @@
     return true;
   }
 
-  function replaceImportedCandidate(storage, candidate, now = new Date()) {
+  function replaceImportedCandidate(storage, candidate, now = new Date(), comparison = null) {
     if (!storage || typeof storage.getItem !== "function" || typeof storage.setItem !== "function") {
       throw new TypeError("storage_required");
     }
@@ -404,6 +404,12 @@
     const trips = parseLocalTrips(previousRaw);
     const index = trips.findIndex((trip) => trip?._cloud?.tripId === candidate._cloud.tripId);
     if (index < 0) throw new TypeError("imported_cloud_trip_not_found");
+    if (comparison && (
+      trips.filter(trip => trip?._cloud?.tripId === candidate._cloud.tripId).length !== 1
+      || trips[index].id !== comparison.id
+      || Number(trips[index]._cloud.revision) !== comparison.revision
+      || fingerprintTrip(trips[index]) !== comparison.fingerprint
+    )) throw new Error("sync_comparison_changed");
 
     const replacement = clone(candidate);
     replacement.id = trips[index].id;
@@ -413,9 +419,24 @@
     replacement._cloud.savedFingerprint = fingerprintTrip(replacement);
     trips[index] = replacement;
 
-    const { backupKey, previousLatestBackupKey } = writeTripsWithBackup(
-      storage, previousRaw, JSON.stringify(trips), now
-    );
+    let backupKey, previousLatestBackupKey;
+    if (comparison) {
+      // An explicit replacement of someone's edits requires a durable undo first.
+      previousLatestBackupKey = storage.getItem(LATEST_BACKUP_KEY);
+      backupKey = makeBackupKey(now);
+      storage.setItem(backupKey, previousRaw);
+      try {
+        storage.setItem(LATEST_BACKUP_KEY, backupKey);
+        storage.setItem("voyage_trips", JSON.stringify(trips));
+      } catch (error) {
+        rollbackBackup(storage, backupKey, previousLatestBackupKey);
+        throw error;
+      }
+    } else {
+      ({ backupKey, previousLatestBackupKey } = writeTripsWithBackup(
+        storage, previousRaw, JSON.stringify(trips), now
+      ));
+    }
 
     return {
       backupKey,
@@ -871,9 +892,10 @@
       const localRevision = Number(localTrip?._cloud?.revision) || 0;
       const remoteRevision = Number(remoteCandidate?._cloud?.revision) || 0;
       const equivalent = hasEquivalentCloudContent(localTrip, remoteCandidate);
-      if (localRevision === remoteRevision && equivalent) {
+      if (remoteRevision >= localRevision && equivalent) {
         const currentFingerprint = fingerprintTrip(localTrip);
-        if (localTrip._cloud.savedFingerprint !== currentFingerprint) {
+        if (localRevision !== remoteRevision || localTrip._cloud.savedFingerprint !== currentFingerprint) {
+          localTrip._cloud.revision = remoteRevision;
           localTrip._cloud.savedFingerprint = currentFingerprint;
           changed = true;
         }

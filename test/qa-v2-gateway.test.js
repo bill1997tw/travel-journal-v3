@@ -13,7 +13,7 @@ test("publishes only the pinned v2 contract and denies private routes before con
   const run=gateway({fetcher:async()=>{calls++;throw Error("unexpected connection")},oidc:async()=>"service-oidc"});
   const spec=await (await run(request("/openapi.json"))).json();
   assert.equal(spec.servers[0].url,origin+"/api/v2");
-  assert.equal(Object.keys(spec.paths).length,10,"six collection and four trip operations");
+  assert.equal(Object.keys(spec.paths).length,12,"collection, trip and expense paths");
   assert.equal(spec.paths["/management"],undefined);
   assert.equal(spec.paths["/maintenance"],undefined);
   for(const path of ["/api/v2/management","/api/v2/maintenance","/api/v1/favorites","/api/v2/favorites%2fmanagement","/api/entry",
@@ -83,10 +83,10 @@ test("trip routes are allowlisted with fixed methods and forwarded with the app 
   const run=gateway({fetcher:async(url,init)=>{seen.push([String(url),init.method]);
     return Response.json({ok:true});}});
   for(const [path,method] of [["/api/v2/trips","GET"],["/api/v2/trips/"+trip+"/plan","GET"],
-    ["/api/v2/trips/"+trip+"/change-previews","POST"],["/api/v2/trip-changes/commit","POST"]])
+    ["/api/v2/trips/"+trip+"/change-previews","POST"],["/api/v2/trip-changes/commit","POST"],["/api/v2/trips/"+trip+"/expenses/preview","POST"],["/api/v2/expenses/commit","POST"]])
     assert.equal((await run(request(path,method,method==="POST"?{x:1}:undefined,{"x-api-key":key}))).status,200,path);
-  assert.equal(seen.length,4);
+  assert.equal(seen.length,6);
   assert.equal((await run(request("/api/v2/trips/"+trip+"/plan","POST",{x:1},{"x-api-key":key}))).status,405);
   assert.equal((await run(request("/api/v2/trips?limit=1","GET",null,{"x-api-key":key}))).status,400);
-  assert.equal(seen.length,4);
+  assert.equal(seen.length,6);
 });

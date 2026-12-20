@@ -163,3 +163,28 @@ test("promotion persists one durable client identity and reuses its source key",
   assert.equal(second.sourceKey, first.sourceKey);
   assert.equal(first.state.trip.clientTripUuid, "client-promotion-x");
 });
+
+test("choosing cloud changes only the compared trip and keeps all four named trips recoverable", () => {
+  const { replaceImportedCandidate, restoreImport } = require("../account-cloud-import.js");
+  const local = localCandidate(2);
+  local.title += "，本機改過";
+  const others = ["other-1","other-2","other-3"].map(id => ({id,title:local.title}));
+  const storage = createStorage([local,...others]);
+  const expected = {id:local.id,revision:2,fingerprint:fingerprintTrip(local)};
+  assert.throws(() => replaceImportedCandidate(storage, remoteCandidate(39),new Date(),{...expected,revision:1}), /sync_comparison_changed/);
+  const set = storage.setItem;
+  storage.setItem = (key,value) => {
+    if (key.startsWith("voyage_cloud_backup_")) throw new Error("quota");
+    set(key,value);
+  };
+  assert.throws(() => replaceImportedCandidate(storage, remoteCandidate(39),new Date(),expected), /quota/);
+  assert.deepEqual(JSON.parse(storage.getItem("voyage_trips")),[local,...others]);
+  storage.setItem = set;
+  const receipt = replaceImportedCandidate(storage,remoteCandidate(39),new Date(),expected);
+  const next = JSON.parse(storage.getItem("voyage_trips"));
+  assert.equal(next[0].id,local.id);
+  assert.equal(next[0]._cloud.revision,39);
+  assert.deepEqual(next.slice(1),others);
+  restoreImport(storage,{backupKey:receipt.backupKey});
+  assert.deepEqual(JSON.parse(storage.getItem("voyage_trips")),[local,...others]);
+});

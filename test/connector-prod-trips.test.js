@@ -46,11 +46,11 @@ test("an enabled production deployment hands tripsEnabled to the handler and sti
   assert.equal((await configuration(prod)).tripsEnabled,false);
 });
 
-test("production OpenAPI has 6 paths/7 operations without trips and 10 paths/11 operations with trips",()=>{
+test("production OpenAPI has 6 paths/7 operations without trips and 12 paths/13 operations with trips",()=>{
   const origin="https://"+canonical;
   assert.deepEqual(count(v2Spec(origin,{productionMode:true,tripsEnabled:false})),{paths:6,operations:7});
   const spec=v2Spec(origin,{productionMode:true,tripsEnabled:true});
-  assert.deepEqual(count(spec),{paths:10,operations:11});
+  assert.deepEqual(count(spec),{paths:12,operations:13});
   assert.equal(spec.servers[0].url,origin+"/api/v2");
   assert.match(spec.info.description,/scoped (?:collection or trip )?key/);
 });

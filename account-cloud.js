@@ -785,12 +785,12 @@
       local_only: { label: "僅本機", tone: "neutral" },
       cloud_only: { label: "僅雲端", tone: "neutral" },
       current: { label: "已同步", tone: "current" },
-      unsaved: { label: "本機有未儲存修改", tone: "unsaved" },
-      queued: { label: "離線草稿等待同步", tone: "queued" },
+      unsaved: { label: "本機有修改・待同步", tone: "unsaved" },
+      queued: { label: "等待同步", tone: "queued" },
       conflict: { label: "版本衝突", tone: "conflict" },
       failed: { label: "同步失敗", tone: "failed" },
       refresh_available: { label: "雲端有新版本", tone: "remote" },
-      compare_required: { label: "遠端更新待比較", tone: "conflict" }
+      compare_required: { label: "本機和雲端都有修改", tone: "conflict" }
     }[status] || { label: status, tone: "neutral" };
   }
 
@@ -1427,6 +1427,7 @@
 
   function renderTrips() {
     if (!ui) return;
+    window.voyageApp?.renderTripSyncLabels?.();
     renderCloudHomeTrips();
     window.refreshWorkspaceCloudPermissions?.();
     ui.tripList.replaceChildren();
@@ -1859,6 +1860,8 @@
     const trip = state.trips.find((item) => item.id === tripId);
     if (!importApi || !trip) return;
 
+    const actor = state.session?.user?.id;
+    const displayed = {id:localTrip.id, revision:Number(localTrip._cloud?.revision), fingerprint:importApi.fingerprintTrip(localTrip)};
     try {
       const { data: remoteDoc, error } = await state.client
         .from("trip_documents")
@@ -1871,7 +1874,7 @@
       const remoteCandidate = remoteCandidateResult.candidate;
       const comparison = importApi.compareTripStates(localTrip, remoteCandidate);
 
-      if (!ui || !ui.conflictModal) return;
+      if (!ui || !ui.conflictModal || !actor || actor !== state.session?.user?.id) return;
 
       ui.conflictContent.innerHTML = `
         <div class="account-cloud-conflict-header">
@@ -1880,7 +1883,7 @@
             本機版本: <strong>revision ${comparison.revisions.local}</strong> ｜ <strong>revision ${comparison.revisions.remote}</strong>
           </p>
           <p style="font-size:0.8rem; color:var(--text-secondary); margin-top:0.25rem;">
-            為保護雙方資料不被覆蓋，請參閱下方 8 大區塊差異摘要。您可匯出本機草稿，或將雲端最新版存為獨立副本。
+            選擇這台裝置要保留哪個版本。若使用雲端版，網站會先備份這台裝置原本的旅程，可用「撤銷匯入」還原。也可以先下載草稿。
           </p>
         </div>
 
@@ -1911,11 +1914,11 @@
           <button type="button" class="btn btn-secondary account-cloud-export-draft">
             💾 匯出本機草稿 (JSON)
           </button>
-          <button type="button" class="btn btn-primary account-cloud-import-remote-copy">
-            📥 將雲端最新版存為獨立副本
+          <button type="button" class="btn btn-primary account-cloud-use-remote">
+            使用雲端最新版
           </button>
           <button type="button" class="btn btn-secondary account-cloud-conflict-close">
-            ✕ 關閉並繼續在本地工作
+            保留本機草稿，稍後處理
           </button>
         </div>
       `;
@@ -1923,22 +1926,44 @@
       ui.conflictModal.hidden = false;
 
       const exportBtn = ui.conflictContent.querySelector(".account-cloud-export-draft");
-      const importRemoteBtn = ui.conflictContent.querySelector(".account-cloud-import-remote-copy");
+      const importRemoteBtn = ui.conflictContent.querySelector(".account-cloud-use-remote");
       const closeBtn = ui.conflictContent.querySelector(".account-cloud-conflict-close");
 
       if (exportBtn) {
         exportBtn.addEventListener("click", () => downloadLocalDraft(localTrip));
       }
       if (importRemoteBtn) {
-        importRemoteBtn.addEventListener("click", () => {
+        importRemoteBtn.addEventListener("click", async () => {
+          if (state.busy || actor !== state.session?.user?.id || !state.client) return;
+          importRemoteBtn.disabled = true;
+          setBusy(true);
           try {
-            const receipt = importApi.importRemoteAsCopy(localStorage, remoteCandidate);
+            const latest = await fetchRemoteCandidate(tripId);
+            if (actor !== state.session?.user?.id) return;
+            if (latest._cloud.revision !== remoteCandidate._cloud.revision) {
+              throw new Error("sync_comparison_changed");
+            }
+            state.lastImportReceipt = importApi.replaceImportedCandidate(localStorage, latest, new Date(), displayed);
+            autoSaveMutedUntil = Date.now() + 3000;
+            delete state.remoteUpdates[tripId];
+            ui.undoButton.hidden = false;
             window.voyageApp?.rehydrateAndRender?.();
             renderTrips();
             ui.conflictModal.hidden = true;
-            setMessage(`已將雲端最新版成功新增為獨立副本：「${receipt.copyTitle}」！`);
+            setMessage("這台裝置已更新為雲端版本。原本的本機版本可用「撤銷匯入」還原。");
           } catch (err) {
-            setMessage(err.message || "建立雲端副本失敗。", true);
+            const message = err.message === "sync_comparison_changed"
+              ? "版本已變動，請關閉後重新比較。"
+              : "暫時無法更新到雲端版。請下載草稿並確認本機空間後再試。";
+            ui.conflictContent.querySelector(".account-cloud-compare-message")?.remove();
+            const notice = document.createElement("p");
+            notice.setAttribute("role", "alert");
+            notice.className = "account-cloud-compare-message";
+            notice.textContent = message;
+            ui.conflictContent.append(notice);
+          } finally {
+            importRemoteBtn.disabled = false;
+            setBusy(false);
           }
         });
       }

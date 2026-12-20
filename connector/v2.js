@@ -186,7 +186,7 @@ async function v2({transaction,verify,origin,take,hash,req,path,query,requestId=
   }
   const ctx={hash,keyId:null,account:actor};
   const audit=(q,status)=>q("insert into voyage_private.v2_events(key_id,account,operation,status,request_id) values($1,$2,$3,$4,$5)",
-    [ctx.keyId,ctx.account,manage?"management":["/favorite-imports/commit","/trip-changes/commit"].includes(path)?"commit":method==="GET"?"read":"preview",status,requestId]);
+    [ctx.keyId,ctx.account,manage?"management":["/favorite-imports/commit","/trip-changes/commit","/expenses/commit"].includes(path)?"commit":method==="GET"?"read":"preview",status,requestId]);
   try{
     return await transaction(async q=>{
       const run=async()=>{

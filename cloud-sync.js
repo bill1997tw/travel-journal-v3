@@ -3,7 +3,7 @@
   if (bootstrapConfig.cloudMode === "account") {
     const loadAccountCloud = () => {
       const accountScript = document.createElement("script");
-      accountScript.src = bootstrapConfig.accountCloudScript || "account-cloud.js?v=v41";
+      accountScript.src = bootstrapConfig.accountCloudScript || "account-cloud.js?v=v43";
       accountScript.defer = true;
       accountScript.dataset.voyageCloudMode = "account";
       accountScript.addEventListener("error", () => {
@@ -52,7 +52,7 @@
       document.head.appendChild(queueScript);
     };
     const importScript = document.createElement("script");
-    importScript.src = bootstrapConfig.accountCloudImportScript || "account-cloud-import.js";
+    importScript.src = bootstrapConfig.accountCloudImportScript || "account-cloud-import.js?v=v14";
     importScript.defer = true;
     importScript.addEventListener("load", loadQueueModule, { once: true });
     importScript.addEventListener("error", () => {

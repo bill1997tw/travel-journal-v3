@@ -1853,6 +1853,7 @@ function renderTripsList() {
       </div>
       <div class="trip-card-body">
         <h3>${escapeHTML(trip.title)}</h3>
+        <span class="account-cloud-trip-state" data-trip-sync-id="${escapeHTML(trip.id)}"></span>
         <div class="trip-card-details">
           <div>📍 <span>${escapeHTML(trip.location)}</span></div>
           <div>📅 <span>${trip.dateRange || trip.date} (${trip.duration}天)</span></div>
@@ -1878,6 +1879,21 @@ function renderTripsList() {
 
     container.appendChild(card);
   });
+  renderTripSyncLabels();
+}
+
+function renderTripSyncLabels() {
+  const labels = {
+    synced: "已同步到雲端", offline: "待同步", saving: "待同步",
+    conflict: "本機與雲端版本不同", remote_update_available: "雲端有更新"
+  };
+  for (const badge of document.querySelectorAll("[data-trip-sync-id]")) {
+    const trip = trips.find(row => row.id === badge.dataset.tripSyncId);
+    const cloudId = trip?._cloud?.tripId;
+    const state = cloudId && window.voyageAccountCloud?.getSyncState?.(cloudId);
+    badge.textContent = cloudId ? labels[state] || "已連結雲端" : "只在這台裝置";
+    badge.dataset.state = state === "synced" ? "current" : state === "conflict" ? "conflict" : "neutral";
+  }
 }
 
 function deleteTrip(id) {
@@ -4921,7 +4937,9 @@ function handleExpenseSubmit(e) {
   if (id) {
     const idx = trip.ledger.findIndex(item => item.id === id);
     if (idx !== -1) {
-      trip.ledger[idx] = { id, ...expensePayload };
+      const previous = trip.ledger[idx];
+      const date = previous.day === day ? previous.date : null;
+      trip.ledger[idx] = { id, ...expensePayload, ...(date && { date }) };
     }
     showToast("帳目明細已修改！", "success");
   } else {
@@ -8642,6 +8660,7 @@ function startLogoEdit() {
 }
 
 window.voyageApp = {
+  renderTripSyncLabels,
   workspaceAccessUpdated(owner, ids) {
     if (owner !== workspaceOwner || owner !== window.VoyageWorkspaceMemory?.scope(localStorage)) return;
     workspaceAccess = new Set(ids);

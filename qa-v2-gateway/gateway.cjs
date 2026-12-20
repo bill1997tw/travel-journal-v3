@@ -9,7 +9,7 @@ const pageId=new RegExp("^"+id+"$");
 const patchPath=new RegExp("^/api/v2/favorites/"+id+"(?:/rating)?$");
 // Phase 3 trip routes: the pinned QA deployment answers 503/403 unless CONNECTOR_V2_TRIPS_QA is on.
 const tripPlan=new RegExp("^/api/v2/trips/"+id+"/plan$");
-const tripPreview=new RegExp("^/api/v2/trips/"+id+"/change-previews$");
+const tripPreview=new RegExp("^/api/v2/trips/"+id+"/(?:change-previews|expenses/preview)$");
 const paths=new Map([
   ["/api/v2/favorites",["GET","POST"]],
   ["/api/v2/favorites/duplicates:check",["POST"]],
@@ -17,6 +17,7 @@ const paths=new Map([
   ["/api/v2/favorite-imports/commit",["POST"]],
   ["/api/v2/trips",["GET"]],
   ["/api/v2/trip-changes/commit",["POST"]],
+  ["/api/v2/expenses/commit",["POST"]],
   ["/openapi.json",["GET"]],
   ["/api/v2/openapi.json",["GET"]]
 ]);

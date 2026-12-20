@@ -3,9 +3,10 @@
 // exact website-approved previews bound to a document revision, idempotent commit.
 const {randomUUID}=require("node:crypto");
 const {project,resolve,apply,Invalid}=require("./itinerary");
+const {scope:expenseScope,resolveExpense,applyExpense}=require("./expenses");
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const id=x=>typeof x==="string"&&uuid.test(x);
-const TRIP_SCOPES=["trips:read","itinerary:write"];
+const TRIP_SCOPES=["trips:read","itinerary:write",expenseScope];
 const reply=(status,code)=>({status,body:{error:code}});
 const ok=body=>({status:200,body});
 const invalid=()=>reply(400,"INVALID_REQUEST");
@@ -21,12 +22,12 @@ const writable=r=>r==="owner"||r==="editor";
 async function createTripKey(q,ctx,actor,body) {
   if(!exact(body,["action","trips","scopes"])||!Array.isArray(body.trips)||body.trips.length<1||body.trips.length>20||
      new Set(body.trips).size!==body.trips.length||!body.trips.every(id)||!Array.isArray(body.scopes)||
-     body.scopes.length<1||body.scopes.length>2||new Set(body.scopes).size!==body.scopes.length||
+     body.scopes.length<1||body.scopes.length>TRIP_SCOPES.length||new Set(body.scopes).size!==body.scopes.length||
      body.scopes.some(s=>!TRIP_SCOPES.includes(s)))return invalid();
   for(const trip of body.trips){
     const r=await role(q,trip);
     if(!r)return missing();
-    if(body.scopes.includes("itinerary:write")&&!writable(r))return reply(403,"TRIP_EDIT_REQUIRED");
+    if(body.scopes.some(s=>s!=="trips:read")&&!writable(r))return reply(403,"TRIP_EDIT_REQUIRED");
   }
   const keyId=randomUUID(),key="vb2_"+keyId+"_"+require("node:crypto").randomBytes(32).toString("base64url");
   await q("insert into voyage_private.v2_keys(id,account,collection,trips,digest,scopes) values($1,$2,null,$3::uuid[],$4,$5::text[])",
@@ -55,12 +56,13 @@ async function tripOperation(q,key,ctx,method,path,query,body) {
       [literal(key.trips)]);
     return ok({trips:rows.map(t=>({...t,writable:writable(t.role)&&has("itinerary:write")}))});
   }
-  if(path==="/trip-changes/commit"&&method==="POST"){
-    if(!has("itinerary:write"))return need();
+  if((path==="/trip-changes/commit"||path==="/expenses/commit")&&method==="POST"){
+    const expenseWrite=path==="/expenses/commit", requiredScope=expenseWrite?expenseScope:"itinerary:write";
+    if(!has(requiredScope))return need();
     if(!exact(body,["previewId","idempotencyKey"])||!id(body.previewId)||!id(body.idempotencyKey))return invalid();
     const [p]=await q(`select *,expires_at>now() fresh from voyage_private.v2_previews where id=$1 and key_id=$2 for update`,
       [body.previewId,key.id]);
-    if(!p||p.scope!=="itinerary:write")return missing();
+    if(!p||p.scope!==requiredScope)return missing();
     const [previous]=await q("select id from voyage_private.v2_previews where key_id=$1 and commit_id=$2",[key.id,body.idempotencyKey]);
     if(previous&&previous.id!==p.id)return conflict();
     if(p.result)return p.commit_id===body.idempotencyKey?ok(p.result):conflict();
@@ -71,7 +73,8 @@ async function tripOperation(q,key,ctx,method,path,query,body) {
     if(!doc)return missing();
     if(doc.revision!==revision)return conflict();
     let next;
-    try{next=apply(doc.state,operations).state;}catch(e){if(e instanceof Invalid)return conflict();throw e;}
+    try{next=expenseWrite?applyExpense(doc.state,p.payload.expense):apply(doc.state,operations).state;}
+    catch(e){if(e instanceof Invalid)return conflict();throw e;}
     const [row]=await q("select voyage_private.v2_trip_save($1,$2::bigint,$3,$4::text::jsonb) saved",
       [trip,String(revision),doc.schemaVersion,JSON.stringify(next)]);
     if(row.saved===null||row.saved===undefined)return conflict();
@@ -80,7 +83,7 @@ async function tripOperation(q,key,ctx,method,path,query,body) {
       [p.id,body.idempotencyKey,JSON.stringify(result)]);
     return ok(result);
   }
-  const m=path.match(/^\/trips\/([0-9a-f-]{36})\/(plan|change-previews)$/);
+  const m=path.match(/^\/trips\/([0-9a-f-]{36})\/(plan|change-previews|expenses\/preview)$/);
   if(!m||!id(m[1]))return missing();
   const trip=m[1];
   // Keys are pinned to trips at issue time; membership is re-checked on every call.
@@ -93,24 +96,35 @@ async function tripOperation(q,key,ctx,method,path,query,body) {
     if(!doc)return missing();
     return ok({trip,role:r,revision:doc.revision,...project(doc.state)});
   }
-  if(m[2]==="change-previews"&&method==="POST"){
-    if(!has("itinerary:write"))return need();
-    if(!exact(body,["revision","operations"])||!Number.isSafeInteger(body.revision)||body.revision<0)return invalid();
+  if((m[2]==="change-previews"||m[2]==="expenses/preview")&&method==="POST"){
+    const expenseWrite=m[2]==="expenses/preview", requiredScope=expenseWrite?expenseScope:"itinerary:write";
+    if(!has(requiredScope))return need();
+    if(!exact(body,expenseWrite?["revision","amount","category","date","notes"]:["revision","operations"])||
+       !Number.isSafeInteger(body.revision)||body.revision<0)return invalid();
     if(!await tripsAccessible(q,[trip],true))return reply(403,"TRIP_EDIT_REQUIRED");
     const doc=await document(q,trip);
     if(!doc)return missing();
     if(doc.revision!==body.revision)return conflict();
-    let operations,summary;
-    try{operations=resolve(body.operations);({summary}=apply(doc.state,operations));}
+    let operations,expense,summary;
+    try{
+      if(expenseWrite){
+        expense=resolveExpense(body,doc.state);
+        applyExpense(doc.state,expense);
+        summary=[expense.date+" "+expense.category+" NT$ "+expense.amount+(expense.notes?"｜"+expense.notes:"")];
+      }else{
+        operations=resolve(body.operations);({summary}=apply(doc.state,operations));
+      }
+    }
     catch(e){if(e instanceof Invalid)return invalid();throw e;}
     const [{title}]=await q("select title from voyage_private.list_trips(array[$1::uuid],null,1)",[trip]);
-    const previewId=randomUUID(),payload=JSON.stringify({mode:"trip",trip,title,revision:doc.revision,operations,summary});
+    const previewId=randomUUID(),payload=JSON.stringify({mode:expenseWrite?"expense":"trip",
+      trip,title,revision:doc.revision,operations,expense,summary});
     const digest=ctx.hash("preview:"+previewId+":"+payload);
     await q("insert into voyage_private.v2_previews(id,key_id,scope,payload,digest) values($1,$2,$3,$4::text::jsonb,$5)",
-      [previewId,key.id,"itinerary:write",payload,digest]);
-    return ok({previewId,digest,summary,operations});
+      [previewId,key.id,requiredScope,payload,digest]);
+    return ok({previewId,digest,summary,...(expenseWrite?{expense}:{operations})});
   }
   return missing();
 }
-const isTripPath=path=>path==="/trips"||path==="/trip-changes/commit"||path.startsWith("/trips/");
+const isTripPath=path=>path==="/trips"||path==="/trip-changes/commit"||path==="/expenses/commit"||path.startsWith("/trips/");
 module.exports={createTripKey,tripOperation,tripsAccessible,isTripPath,TRIP_SCOPES};

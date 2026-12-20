@@ -53,6 +53,9 @@ const tripOperations={type:"array",minItems:1,maxItems:50,description:"Applied i
     op("updateListItem",{list:{type:"string",enum:["todo","packing"]},itemId:ref,fields:partial(listFields)},["list","itemId","fields"])
   ]}};
 const looseObject={type:"object"};
+const expenseCategories=["住宿","交通","餐飲","景點","購物","雜支"];
+const expenseFields={amount:{type:"integer",minimum:1,maximum:100000000,description:"Whole TWD, matching the website budget"},
+  category:{type:"string",enum:expenseCategories},date:{type:"string",format:"date"},notes:{type:"string",maxLength:500}};
 const tripSummary=object({id:uuid,title:{type:"string"},destination:{type:"string",nullable:true},
   start_date:{type:"string",nullable:true},end_date:{type:"string",nullable:true},role:{type:"string"},writable:{type:"boolean"}});
 const plan_=object({trip:uuid,role:{type:"string"},revision:{type:"integer"},days:{type:"array",items:looseObject},
@@ -72,6 +75,16 @@ function tripPaths(){
       object({revision:{type:"integer",minimum:0},operations:tripOperations},["revision","operations"]),[id])},
     "/trip-changes/commit":{post:operation("commitTripChanges","itinerary:write",
       "Commit the exact website-approved preview; 409 if the trip changed since the preview. Retry with the same idempotency key.",
+      object({trip:uuid,revision:{type:"integer"}},["trip","revision"]),
+      object({previewId:uuid,idempotencyKey:uuid},["previewId","idempotencyKey"]))},
+    "/trips/{id}/expenses/preview":{post:operation("previewTripExpense","expenses:write",
+      "Preview a new TWD expense dated within the trip. Use the current revision from getTripPlan. Requires exact website approval.",
+      object({previewId:uuid,digest:{type:"string"},summary:{type:"array",items:{type:"string"}},
+        expense:object({...expenseFields,id:{type:"string"},day:{type:"integer"}},["id","amount","category","date","day","notes"])},
+        ["previewId","digest","summary","expense"]),
+      object({revision:{type:"integer",minimum:0},...expenseFields},["revision","amount","category","date"]),[id])},
+    "/expenses/commit":{post:operation("commitTripExpense","expenses:write",
+      "Append the exact approved expense to the trip budget. Retry with the same idempotency key.",
       object({trip:uuid,revision:{type:"integer"}},["trip","revision"]),
       object({previewId:uuid,idempotencyKey:uuid},["previewId","idempotencyKey"]))}
   };
@@ -101,4 +114,4 @@ function v2Spec(origin,{productionMode=false,tripsEnabled=false}={}){
       ...(tripsEnabled?tripPaths():{})
     }};
 }
-module.exports={v2Spec};
+module.exports={v2Spec,expenseCategories};

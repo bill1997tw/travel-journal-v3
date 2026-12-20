@@ -6,7 +6,7 @@ const {resolve,apply,project,Invalid}=require("../connector/itinerary");
 const v=(f,path,key,body,method)=>f.request("",key,body,{url:"/api/v2/"+path,...(method&&{method})});
 const manage=(f,who,body)=>v(f,"management","Bearer "+who,body);
 const tripKey=(f,trips,scopes,who="A")=>manage(f,who,{action:"create",trips,scopes});
-const doc={trip:{title:"Muse 東京",ledger:[{amount:999}],repayInfo:"SECRET",tickets:[{url:"SECRET"}],
+const doc={trip:{title:"Muse 東京",date:"2026-12-20",duration:1,ledger:[{amount:999}],repayInfo:"SECRET",tickets:[{url:"SECRET"}],
   itinerary:{days:[{dayNum:1,date:"12/20",theme:"淺草",items:[
     {id:"sche-1",time:"10:00",title:"雷門",type:"sight",content:"SECRET booking ref",address:"台東區"},
     {id:"sche-2",time:"",title:"仲見世",type:"food",content:""}]}]},
@@ -182,14 +182,40 @@ test("itinerary helpers are deterministic: resolved ids are fixed at preview and
   assert.equal(project({itinerary:{days:[{items:[{id:3,title:"x"}]}]}}).days[0].day,1);
 });
 
-test("the OpenAPI spec adds the four trip operations only when trips are enabled, and validates",async t=>{
+test("the OpenAPI spec adds the trip and expense operations only when trips are enabled, and validates",async t=>{
   const f=await setup(t);
   const spec=await v(f,"openapi.json");
   await require("@apidevtools/swagger-parser").validate(structuredClone(spec.body));
-  assert.equal(Object.keys(spec.body.paths).length,10);
+  assert.equal(Object.keys(spec.body.paths).length,12);
   assert.ok(!spec.body.paths["/management"]&&!spec.body.paths["/maintenance"]);
   const ids=Object.values(spec.body.paths).flatMap(p=>Object.values(p).map(o=>o.operationId));
-  for(const op of ["listAuthorizedTrips","getTripPlan","previewTripChanges","commitTripChanges"]) assert.ok(ids.includes(op),op);
+  for(const op of ["listAuthorizedTrips","getTripPlan","previewTripChanges","commitTripChanges","previewTripExpense","commitTripExpense"]) assert.ok(ids.includes(op),op);
   const off=await fixture({v2Enabled:true});t.after(()=>off.db.close());
   assert.equal(Object.keys((await v(off,"openapi.json")).body.paths).length,6,"Phase 2 contract unchanged");
+});
+test("a separately scoped expense is only appended after exact website approval", async t => {
+  const f = await setup(t);
+  const old = (await tripKey(f,[extra],["itinerary:write"])).body.key;
+  const key = (await tripKey(f,[extra],["trips:read","expenses:write"])).body.key;
+  const path = "trips/"+extra+"/expenses/preview";
+  const expense = {revision:7,amount:460,category:"餐飲",date:"2026-12-20",notes:"午餐"};
+  assert.equal((await v(f,path,old,expense)).statusCode,403);
+  const preview = await v(f,path,key,expense);
+  assert.equal(preview.statusCode,200);
+  assert.equal((await state(f)).revision,7);
+  const commit = {previewId:preview.body.previewId,idempotencyKey:randomUUID()};
+  assert.equal((await v(f,"expenses/commit",key,commit)).statusCode,409);
+  assert.equal((await manage(f,"B",{action:"review",previewId:commit.previewId})).statusCode,404);
+  const review = await manage(f,"A",{action:"review",previewId:commit.previewId});
+  assert.equal(review.body.preview.expense.notes,"午餐");
+  assert.equal((await manage(f,"A",{action:"approve",previewId:commit.previewId,digest:preview.body.digest})).statusCode,200);
+  const saved = await v(f,"expenses/commit",key,commit);
+  assert.equal(saved.statusCode,200);
+  assert.deepEqual((await v(f,"expenses/commit",key,commit)).body,saved.body);
+  const row = await state(f);
+  assert.equal(row.revision,8);
+  assert.equal(row.state.trip.ledger.length,2);
+  assert.equal(row.state.trip.ledger[1].cost,460);
+  assert.equal(row.state.trip.ledger[1].date,"2026-12-20");
+  assert.equal(row.state.trip.repayInfo,"SECRET");
 });

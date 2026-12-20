@@ -1,6 +1,7 @@
 // Offline layout regression: requires playwright-core and Chrome.
 const assert = require("node:assert/strict");
 const { chromium } = require(process.env.VOYAGE_PLAYWRIGHT || "playwright-core");
+const { resolveExpense, applyExpense } = require("../connector/expenses");
 
 async function main() {
   const origin = "https://voyage-layout.invalid";
@@ -57,6 +58,25 @@ async function main() {
       await page.reload();
       await page.locator("#main-app-container").waitFor({state:"visible"});
       assert.equal(await page.evaluate(()=>activeTripId), null);
+      const trip = await page.evaluate(() => JSON.parse(localStorage.getItem("voyage_trips"))[0]);
+      const original = {trip};
+      const expense = resolveExpense({date:trip.date,amount:460,category:"餐飲",notes:"QA 支出"},original);
+      const candidate = applyExpense(original, expense).trip;
+      await page.addScriptTag({url:origin+"/account-cloud-import.js"});
+      await page.evaluate(({trip,candidate}) => {
+        trip._cloud = {tripId:"disposable-expense", revision:7};
+        trip._cloud.savedFingerprint = VoyageCloudImport.fingerprintTrip(trip);
+        localStorage.setItem("voyage_trips",JSON.stringify([trip]));
+        candidate._cloud = {tripId:"disposable-expense", revision:8};
+        VoyageCloudImport.hydrateCloudCandidates(localStorage,[candidate]);
+        voyageApp.rehydrateAndRender();
+        switchView("budget");
+      }, {trip,candidate});
+      assert.match(await page.locator("#budget-table-body").innerText(), /NT\$ 460/);
+      await page.evaluate(trip => {
+        localStorage.setItem("voyage_trips",JSON.stringify([trip]));
+        voyageApp.rehydrateAndRender();
+      }, trip);
       const result = await page.evaluate(() => {
         const vault = VoyageLocalAccountVault;
         const a = vault.accountScope("a".repeat(32)), b = vault.accountScope("b".repeat(32));

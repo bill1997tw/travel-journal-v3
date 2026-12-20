@@ -122,7 +122,7 @@
           const wrap=element("label",trip.title||trip.id.slice(0,8)),box=element("input",null,{type:"checkbox",value:trip.id});
           wrap.append(box);tripForm.append(wrap);return box;
         });
-        const tripScopes=[["trips:read","讀取行程"],["itinerary:write","提出行程新增／編輯／排序"]].map(([scope,label])=>{
+        const tripScopes=[["trips:read","讀取行程"],["itinerary:write","提出行程新增／編輯／排序"],["expenses:write","提出新增支出"]].map(([scope,label])=>{
           const wrap=element("label",label),box=element("input",null,{type:"checkbox",value:scope});
           wrap.append(box);tripForm.append(wrap);return box;
         });

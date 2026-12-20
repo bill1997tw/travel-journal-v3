@@ -1,5 +1,11 @@
 # 悠遊小本本 Voyage Book｜工程交接
 
+## BB 派工｜同步整理與支出 API（2026-12-20）
+
+- 本機乾淨時自動用雲端更新同一筆。版本不同可看差異並選用雲端版（必須先成功存下復原備份），或保留草稿、稍後處理。使用雲端版會重新確認版本、帳號、本機草稿與單一連結。可匯出草稿；不產生額外旅程。原有四本未修改或刪除，保全方案已寫在 BB 辦公室。
+- expenses:write 為新選項，不擴權現有金鑰。POST /api/v2/trips/{id}/expenses/preview 以目前 revision 預覽旅程日期內的台幣整元支出，網站批准後 POST /api/v2/expenses/commit。提交使用原子版本檢查及冪等鍵。支出走既有 ledger，預算分析跟著雲端同步。OpenAPI 增為 12 路徑 13 操作。
+- 隔離測試用虛構旅程與帳號。正式已有金鑰須由 BB 透過安全欄位取得另授權的支出金鑰，避開既有旅程資料。
+
 ## 正式部署＋v2 啟用｜正式旅程開關（2026-12-20，Claude Code，Codex 待命）
 
 - 老闆裁決「今天加旅程開關」。connector/environment.js 的 production() 新增 CONNECTOR_PROD_TRIPS（必須完全等於 enabled，其他值一律關閉）→ tripsEnabled；仍須搭配完整的 CONNECTOR_V2_PRODUCTION 設定才會生效，寫入照舊受 retention guard、網站批准與每次呼叫重查成員權限保護。正式環境帶 CONNECTOR_V2_TRIPS_QA、或 Preview 帶 CONNECTOR_PROD_TRIPS 時，v2 照舊整個關閉。v2-contract 的正式說明文字在開啟旅程時改成「collection or trip key」。
