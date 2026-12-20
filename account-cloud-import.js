@@ -323,7 +323,7 @@
     }
   }
 
-  function importCandidate(storage, candidate, now = new Date()) {
+  function importCandidate(storage, candidate, now = new Date(), archivedUndo = null) {
     if (!storage || typeof storage.getItem !== "function" || typeof storage.setItem !== "function") {
       throw new TypeError("storage_required");
     }
@@ -333,11 +333,21 @@
 
     const previousRaw = storage.getItem("voyage_trips") || "[]";
     const trips = parseLocalTrips(previousRaw);
-    if (hasImportedTrip(trips, candidate._cloud.tripId)) {
-      const error = new Error("cloud_trip_already_imported");
-      error.name = "DuplicateCloudTripError";
-      throw error;
+    const linked = trips.filter(trip => trip?._cloud?.tripId === candidate._cloud.tripId);
+    if (linked.length > 1) throw new Error("sync_multiple_linked_trips");
+    if (linked.length === 1) {
+      const local = linked[0];
+      const localRevision = Number(local._cloud.revision ?? 0);
+      if (!(Number(candidate._cloud.revision) > localRevision)) {
+        const error = new Error("cloud_trip_already_imported");
+        error.name = "DuplicateCloudTripError";
+        throw error;
+      }
+      return replaceImportedCandidate(storage, candidate, now, {
+        id: local.id, revision: localRevision, fingerprint: fingerprintTrip(local)
+      }, archivedUndo);
     }
+    if (archivedUndo) throw new Error("sync_comparison_changed");
 
     const importedCandidate = clone(candidate);
     importedCandidate._cloud.savedFingerprint = fingerprintTrip(importedCandidate);
@@ -378,7 +388,17 @@
     if (typeof previousRaw !== "string") {
       throw new TypeError("backup_not_found");
     }
-    storage.setItem("voyage_trips", previousRaw);
+    const saved = JSON.parse(previousRaw);
+    if (saved?.type === "trip-replacement") {
+      const trips = parseLocalTrips(storage.getItem("voyage_trips") || "[]");
+      const index = trips.findIndex(trip => trip.id === saved.trip.id && trip?._cloud?.tripId === saved.trip._cloud.tripId);
+      if (index < 0 || Number(trips[index]._cloud.revision) !== saved.appliedRevision ||
+          fingerprintTrip(trips[index]) !== saved.appliedFingerprint) throw new Error("sync_undo_changed");
+      trips[index] = saved.trip;
+      storage.setItem("voyage_trips", JSON.stringify(trips));
+    } else {
+      storage.setItem("voyage_trips", previousRaw);
+    }
     if (receipt.backupKey && storage.getItem(LATEST_BACKUP_KEY) === receipt.backupKey) {
       if (
         receipt.previousLatestBackupKey
@@ -392,7 +412,7 @@
     return true;
   }
 
-  function replaceImportedCandidate(storage, candidate, now = new Date(), comparison = null) {
+  function replaceImportedCandidate(storage, candidate, now = new Date(), comparison = null, archivedUndo = null) {
     if (!storage || typeof storage.getItem !== "function" || typeof storage.setItem !== "function") {
       throw new TypeError("storage_required");
     }
@@ -404,13 +424,17 @@
     const trips = parseLocalTrips(previousRaw);
     const index = trips.findIndex((trip) => trip?._cloud?.tripId === candidate._cloud.tripId);
     if (index < 0) throw new TypeError("imported_cloud_trip_not_found");
+    if (comparison && trips.filter(trip => trip?._cloud?.tripId === candidate._cloud.tripId).length !== 1) {
+      throw new Error("sync_multiple_linked_trips");
+    }
     if (comparison && (
-      trips.filter(trip => trip?._cloud?.tripId === candidate._cloud.tripId).length !== 1
-      || trips[index].id !== comparison.id
-      || Number(trips[index]._cloud.revision) !== comparison.revision
+      trips[index].id !== comparison.id
+      || Number(trips[index]._cloud.revision ?? 0) !== comparison.revision
       || fingerprintTrip(trips[index]) !== comparison.fingerprint
+      || Number(candidate._cloud.revision) <= comparison.revision
     )) throw new Error("sync_comparison_changed");
 
+    const original = trips[index];
     const replacement = clone(candidate);
     replacement.id = trips[index].id;
     replacement.clientTripUuid = trips[index].clientTripUuid
@@ -420,14 +444,59 @@
     trips[index] = replacement;
 
     let backupKey, previousLatestBackupKey;
+    let undoRaw = previousRaw;
     if (comparison) {
       // An explicit replacement of someone's edits requires a durable undo first.
       previousLatestBackupKey = storage.getItem(LATEST_BACKUP_KEY);
-      backupKey = makeBackupKey(now);
-      storage.setItem(backupKey, previousRaw);
+      backupKey = makeBackupKey(now) + "-trip";
+      undoRaw = JSON.stringify({type:"trip-replacement",trip:original,
+        appliedRevision:Number(replacement._cloud.revision),appliedFingerprint:fingerprintTrip(replacement)});
+      if (archivedUndo) {
+        if (archivedUndo !== undoRaw) throw new Error("sync_comparison_changed");
+        try {
+          storage.setItem("voyage_trips", JSON.stringify(trips));
+        } catch (error) {
+          if (error.name === "QuotaExceededError") error.syncStage = "save";
+          throw error;
+        }
+        return {previousRaw:undoRaw, updatedExisting:true, importedTripId:replacement.id,
+          cloudTripId:replacement._cloud.tripId};
+      }
       try {
-        storage.setItem(LATEST_BACKUP_KEY, backupKey);
-        storage.setItem("voyage_trips", JSON.stringify(trips));
+        storage.setItem(backupKey, undoRaw);
+      } catch (error) {
+        if (error.name !== "QuotaExceededError") throw error;
+        removeBackupsExcept(storage, null);
+        storage.removeItem(LATEST_BACKUP_KEY);
+        try {
+          storage.setItem(backupKey, undoRaw);
+        } catch (retryError) {
+          if (retryError.name === "QuotaExceededError") {
+            retryError.syncStage = "backup";
+            retryError.undoRaw = undoRaw;
+          }
+          throw retryError;
+        }
+      }
+      try {
+        const nextRaw = JSON.stringify(trips);
+        try {
+          storage.setItem("voyage_trips", nextRaw);
+        } catch (error) {
+          if (error.name !== "QuotaExceededError") throw error;
+          removeBackupsExcept(storage, backupKey);
+          storage.removeItem(LATEST_BACKUP_KEY);
+          try {
+            storage.setItem("voyage_trips", nextRaw);
+          } catch (retryError) {
+            if (retryError.name === "QuotaExceededError") {
+              retryError.syncStage = "save";
+              retryError.undoRaw = undoRaw;
+            }
+            throw retryError;
+          }
+        }
+        recordBackup(storage, backupKey);
       } catch (error) {
         rollbackBackup(storage, backupKey, previousLatestBackupKey);
         throw error;
@@ -441,10 +510,65 @@
     return {
       backupKey,
       previousLatestBackupKey,
-      previousRaw,
+      previousRaw: undoRaw,
+      updatedExisting: Boolean(comparison),
       importedTripId: replacement.id,
       cloudTripId: replacement._cloud.tripId
     };
+  }
+
+  function replacementArchive(mode, access) {
+    return new Promise((resolve, reject) => {
+      const request = globalThis.indexedDB.open("voyage_sync_undo_v1", 1);
+      request.onupgradeneeded = () => {
+        request.result.createObjectStore("drafts", {autoIncrement:true}).createIndex("scope","scope");
+      };
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => reject(new Error("sync_backup_unavailable"));
+      request.onsuccess = () => {
+        const db = request.result;
+        const transaction = db.transaction("drafts", mode);
+        const operation = access(transaction.objectStore("drafts"));
+        transaction.oncomplete = () => {db.close(); resolve(operation.result);};
+        transaction.onabort = () => {db.close(); reject(transaction.error);};
+      };
+    });
+  }
+
+  async function withDurableReplacement(storage, scope, update) {
+    const activeScope = () => storage.getItem("voyage_local_active_scope_v1");
+    if (!scope || activeScope() !== scope) throw new Error("sync_account_changed");
+    try {
+      return update(null);
+    } catch (error) {
+      if (error.name !== "QuotaExceededError" || !error.undoRaw) throw error;
+      try {
+        await replacementArchive("readwrite", store => store.add({scope, raw:error.undoRaw}));
+      } catch (cause) {
+        throw new Error("sync_backup_unavailable", {cause});
+      }
+      if (activeScope() !== scope) throw new Error("sync_account_changed");
+      return update(error.undoRaw);
+    }
+  }
+
+  function matchesReplacement(snapshot, trips) {
+    const current = trips.find(trip => trip.id === snapshot.trip.id && trip?._cloud?.tripId === snapshot.trip._cloud.tripId);
+    return current && Number(current._cloud.revision) === snapshot.appliedRevision &&
+      fingerprintTrip(current) === snapshot.appliedFingerprint;
+  }
+
+  async function findArchivedReplacement(storage, scope) {
+    if (!scope) return null;
+    try {
+      const entries = await replacementArchive("readonly", store => store.index("scope").getAll(scope));
+      if (storage.getItem("voyage_local_active_scope_v1") !== scope) return null;
+      const trips = parseLocalTrips(storage.getItem("voyage_trips") || "[]");
+      const entry = entries.reverse().find(entry => matchesReplacement(JSON.parse(entry.raw),trips));
+      return entry ? {previousRaw:entry.raw} : null;
+    } catch {
+      return null;
+    }
   }
 
   function getLatestBackupReceipt(storage) {
@@ -479,6 +603,11 @@
       const key = storage.key(index);
       if (!key?.startsWith("voyage_cloud_backup_")) continue;
       try {
+        const saved = JSON.parse(storage.getItem(key));
+        if (saved?.type === "trip-replacement") {
+          if (matchesReplacement(saved, currentTrips)) candidates.push(key);
+          continue;
+        }
         const backupTrips = parseLocalTrips(storage.getItem(key));
         const backupCloudIds = new Set(
           backupTrips.map((trip) => trip?._cloud?.tripId).filter(Boolean)
@@ -954,6 +1083,8 @@
     importCandidate,
     restoreImport,
     replaceImportedCandidate,
+    withDurableReplacement,
+    findArchivedReplacement,
     getLatestBackupReceipt,
     getRecoverableImportBackupReceipt,
     prepareCloudSave,

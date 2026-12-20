@@ -1018,11 +1018,26 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 // --- 資料初始化 ---
+function normalizeLocalTrip(trip) {
+  window.VoyageTripIdentity?.ensureClientTripUuid?.(trip);
+  if (!trip.itinerary) trip.itinerary = null;
+  if (!trip.alternativeSpots) trip.alternativeSpots = { sights: [], restaurants: [] };
+  if (!trip.packingList) trip.packingList = [...DEFAULT_PACKING_TEMPLATE];
+  if (!trip.todoList) trip.todoList = [];
+  if (!trip.wishlist) trip.wishlist = [];
+  if (!trip.ledger) trip.ledger = [];
+  if (!trip.advances) trip.advances = [];
+  if (!trip.repayInfo) trip.repayInfo = [];
+  ensureGuideState(trip);
+  ensureRoutePlansState(trip);
+  ensureDiaryState(trip);
+  ensurePackingCategoryState(trip);
+}
+
 function initData() {
   workspaceOwner = window.VoyageWorkspaceMemory?.scope(localStorage);
   loadItineraryHistory();
   knownPlaces = loadKnownPlaces();
-  const identityApi = window.VoyageTripIdentity;
 
   // 載入客製化標題 Logo 名稱
   const savedLogoText = localStorage.getItem("voyage_logo_text");
@@ -1040,21 +1055,7 @@ function initData() {
   if (localTrips) {
     trips = JSON.parse(localTrips);
     // 防呆：確保所有屬性都存在
-    trips.forEach(t => {
-      identityApi?.ensureClientTripUuid?.(t);
-      if (!t.itinerary) t.itinerary = null;
-      if (!t.alternativeSpots) t.alternativeSpots = { sights: [], restaurants: [] };
-      if (!t.packingList) t.packingList = [...DEFAULT_PACKING_TEMPLATE];
-      if (!t.todoList) t.todoList = [];
-      if (!t.wishlist) t.wishlist = [];
-      if (!t.ledger) t.ledger = [];
-      if (!t.advances) t.advances = [];
-      if (!t.repayInfo) t.repayInfo = [];
-      ensureGuideState(t);
-      ensureRoutePlansState(t);
-      ensureDiaryState(t);
-      ensurePackingCategoryState(t);
-    });
+    trips.forEach(normalizeLocalTrip);
     persistTrips();
   } else {
     trips = [];
@@ -8660,6 +8661,7 @@ function startLogoEdit() {
 }
 
 window.voyageApp = {
+  normalizeLocalTrip,
   renderTripSyncLabels,
   workspaceAccessUpdated(owner, ids) {
     if (owner !== workspaceOwner || owner !== window.VoyageWorkspaceMemory?.scope(localStorage)) return;

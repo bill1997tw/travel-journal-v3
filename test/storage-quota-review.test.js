@@ -140,3 +140,33 @@ test("preview review shows loading, Chinese errors next to the button, and valid
   assert.match(source, /role","alert"/);
   assert.doesNotMatch(source, /\}catch\(e\)\{failed\(e\)\}finally\{reviewButton/);
 });
+
+test("rev2 to rev40 reclaims old snapshots and opens cloud without changing the other three trips", () => {
+  const local = {...candidate("shared", 450), _cloud:{tripId:"shared",revision:2}};
+  const remote = {...candidate("shared", 720), _cloud:{tripId:"shared",revision:40}};
+  const others = Array.from({length:3}, (_,i)=>({id:"similar-"+i,title:"相似旅程",notes:"x".repeat(220)}));
+  const old = "voyage_cloud_backup_2026-12-19T00-00-00-000Z";
+  const storage = quotaStorage({voyage_trips:JSON.stringify([local,...others]),[old]:big("cache",1150)},2600);
+  const receipt = importCandidate(storage,remote);
+  const next = JSON.parse(storage.getItem("voyage_trips"));
+  assert.equal(next[0]._cloud.revision,40);
+  assert.equal(next[0].id,local.id);
+  assert.deepEqual(next.slice(1),others);
+  assert.equal(storage.getItem(old),null);
+  restoreImport(storage,{backupKey:receipt.backupKey});
+  assert.deepEqual(JSON.parse(storage.getItem("voyage_trips")),[local,...others]);
+  assert.throws(()=>importCandidate(quotaStorage({voyage_trips:JSON.stringify(next)}),local), {name:"DuplicateCloudTripError"});
+});
+
+test("the conflict action frees old snapshot space before writing rev40 and keeps an undo", () => {
+  const { fingerprintTrip } = require("../account-cloud-import.js");
+  const local = {...candidate("shared", 500), _cloud:{tripId:"shared",revision:2}};
+  const cloud = {...candidate("shared", 660), _cloud:{tripId:"shared",revision:40}};
+  const storage = quotaStorage({voyage_trips:JSON.stringify([local]),
+    "voyage_cloud_backup_2026-12-19T00-00-00-000Z":big("old",800)}, 1750);
+  const receipt = replaceImportedCandidate(storage,cloud,new Date(),
+    {id:local.id,revision:2,fingerprint:fingerprintTrip(local)});
+  assert.equal(JSON.parse(storage.getItem("voyage_trips"))[0]._cloud.revision,40);
+  restoreImport(storage,{backupKey:receipt.backupKey});
+  assert.deepEqual(JSON.parse(storage.getItem("voyage_trips")),[local]);
+});

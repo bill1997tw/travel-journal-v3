@@ -107,6 +107,6 @@ test("private favorite covers are copied into durable guide snapshot assets", ()
 });
 
 test("favorite release invalidates offline shell", () => {
-  assert.match(sw, /voyage-book-shell-v111/u);
+  assert.match(sw, /voyage-book-shell-v112/u);
   assert.match(sw, /\.\/account-favorites\.js/u);
 });

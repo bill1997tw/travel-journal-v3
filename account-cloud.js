@@ -213,6 +213,7 @@
       || getImportApi()?.getRecoverableImportBackupReceipt(localStorage)
       || null;
     if (ui?.undoButton) ui.undoButton.hidden = !state.lastImportReceipt;
+    findSyncUndo(scope);
     if (result.changed) {
       window.voyageApp?.rehydrateAndRender?.();
     }
@@ -1741,6 +1742,8 @@
   function renderPreview(result) {
     const { summary, warnings } = result;
     const canImport = state.previewRole === "owner" || state.previewRole === "editor";
+    const linked = findImportedTrip(result.candidate._cloud.tripId);
+    const newer = linked && summary.revision > Number(linked._cloud.revision);
     ui.previewContent.innerHTML = `
       <dl class="account-cloud-preview-grid">
         <div><dt>旅程</dt><dd>${escapeHtml(summary.title)}</dd></div>
@@ -1753,11 +1756,16 @@
       ${warnings.map((warning) => `<p class="account-cloud-warning">${escapeHtml(warning)}</p>`).join("")}
       <p class="account-cloud-import-note">
         ${canImport
-          ? "確認後會先備份目前的本機旅程，再把這趟旅程新增到本機；不會覆蓋既有旅程。"
+          ? newer
+            ? `本機目前是第 ${Number(linked._cloud.revision)} 版。更新會先備份本機草稿，再開啟第 ${summary.revision} 版。`
+            : linked
+              ? "這台裝置已有同版或更新版本，可直接開啟本機旅程。"
+              : "確認後會把這趟旅程新增到本機。"
           : "您在這趟旅程的權限是僅查看，因此不會把內容匯入可編輯的本機工作區。"}
       </p>
     `;
     ui.importButton.hidden = !canImport;
+    ui.importButton.textContent = newer ? "使用雲端最新版" : linked ? "開啟本機旅程" : "匯入到本機";
     ui.preview.hidden = false;
   }
 
@@ -1785,7 +1793,37 @@
     }
   }
 
-  function importPreview() {
+  function syncUpdateMessage(error, readingCloud) {
+    if (readingCloud) {
+      if (error?.code === "PGRST116" || error?.code === "42501") return "目前看不到這趟雲端旅程。請確認旅伴權限後重新預覽。";
+      return "讀不到雲端版本。請確認網路連線，再重新預覽或比較。";
+    }
+    if (error.message === "sync_comparison_changed") return "本機或雲端版本已變動，請重新預覽或比較。";
+    if (error.message === "sync_multiple_linked_trips") return "這台裝置有多筆旅程連到同一個雲端 ID，未更新任何一筆。";
+    if (error.message === "sync_account_changed") return "登入帳號已切換，請用目前帳號重新開啟旅程。";
+    if (error.message === "sync_backup_unavailable" || error.syncStage === "backup") {
+      return "瀏覽器無法存下草稿備份，更新已暫停。可先下載本機草稿，並確認瀏覽器允許網站儲存資料。";
+    }
+    if (error.name === "QuotaExceededError") return "已清理舊備份快取，但新版旅程仍放不進這台裝置的儲存空間。本機草稿仍保留。";
+    return "無法寫入這台裝置。請確認瀏覽器允許網站儲存資料後再試。";
+  }
+
+  async function findSyncUndo(scope = localStorage.getItem("voyage_local_active_scope_v1")) {
+    if (state.lastImportReceipt) return;
+    const receipt = await getImportApi()?.findArchivedReplacement(localStorage, scope);
+    if (receipt && !state.lastImportReceipt && scope === localStorage.getItem("voyage_local_active_scope_v1")) {
+      state.lastImportReceipt = receipt;
+      if (ui?.undoButton) ui.undoButton.hidden = false;
+    }
+  }
+
+  function openUpdatedTrip(localId) {
+    setBusy(false);
+    closePanel();
+    window.enterWorkspace?.(localId);
+  }
+
+  async function importPreview() {
     const importApi = getImportApi();
     if (
       !state.preview
@@ -1795,26 +1833,45 @@
     ) return;
     setBusy(true);
     setMessage("");
+    const actor = state.session?.user?.id;
+    const scope = localStorage.getItem("voyage_local_active_scope_v1");
+    const preview = state.preview.candidate;
+    const tripId = preview._cloud.tripId;
+    ui.previewContent.querySelector(".account-cloud-preview-error")?.remove();
+    let readingCloud = true;
     try {
-      state.lastImportReceipt = importApi.importCandidate(
-        localStorage,
-        state.preview.candidate
-      );
+      const latest = await fetchRemoteCandidate(tripId);
+      readingCloud = false;
+      if (!actor || actor !== state.session?.user?.id || scope !== localStorage.getItem("voyage_local_active_scope_v1")) {
+        throw new Error("sync_account_changed");
+      }
+      if (latest._cloud.revision !== preview._cloud.revision) throw new Error("sync_comparison_changed");
+      window.voyageApp?.normalizeLocalTrip?.(latest);
+      const now = new Date();
+      state.lastImportReceipt = await importApi.withDurableReplacement(localStorage, scope,
+        archived => importApi.importCandidate(localStorage, latest, now, archived));
+      autoSaveMutedUntil = Date.now() + 3000;
       delete state.remoteUpdates[state.lastImportReceipt.cloudTripId];
       window.voyageApp?.rehydrateAndRender?.();
       ui.undoButton.hidden = false;
       closePreview();
       renderTrips();
-      setMessage(state.lastImportReceipt.backupKey
+      if (state.lastImportReceipt.updatedExisting) {
+        openUpdatedTrip(state.lastImportReceipt.importedTripId);
+        setMessage("已開啟雲端最新版。原本的本機草稿可用「撤銷匯入」還原。");
+      } else setMessage(state.lastImportReceipt.backupKey
         ? `已安全新增旅程；本機備份：${state.lastImportReceipt.backupKey}`
         : "已安全新增旅程。本機空間不足，這次沒有另存備份，但可以立即撤銷。");
     } catch (error) {
       if (error.name === "DuplicateCloudTripError") {
-        setMessage("這趟雲端旅程已匯入過；為避免覆蓋，本次沒有變更資料。", true);
-      } else if (error.name === "QuotaExceededError") {
-        setMessage("本機儲存空間不足，無法先建立備份，因此已取消匯入。", true);
+        const existing = findImportedTrip(tripId);
+        if (existing) openUpdatedTrip(existing.id);
       } else {
-        setMessage(error.message || "匯入失敗，本機資料沒有變更。", true);
+        const notice = document.createElement("p");
+        notice.setAttribute("role", "alert");
+        notice.className = "account-cloud-warning account-cloud-preview-error";
+        notice.textContent = syncUpdateMessage(error, readingCloud);
+        ui.previewContent.append(notice);
       }
     } finally {
       setBusy(false);
@@ -1837,7 +1894,9 @@
       renderTrips();
       setMessage("已從最近備份還原，恢復到匯入前的本機旅程。");
     } catch (error) {
-      setMessage(error.message || "撤銷失敗，請保留備份並停止繼續操作。", true);
+      setMessage(error.message === "sync_undo_changed"
+        ? "這本旅程已再次更新或編輯。為保護後來的修改，草稿備份沒有覆蓋目前版本。"
+        : "無法還原草稿，備份仍保留。請確認瀏覽器儲存空間後再試。", true);
     } finally {
       setBusy(false);
     }
@@ -1937,24 +1996,29 @@
           if (state.busy || actor !== state.session?.user?.id || !state.client) return;
           importRemoteBtn.disabled = true;
           setBusy(true);
+          const scope = localStorage.getItem("voyage_local_active_scope_v1");
+          let readingCloud = true;
           try {
             const latest = await fetchRemoteCandidate(tripId);
+            readingCloud = false;
             if (actor !== state.session?.user?.id) return;
             if (latest._cloud.revision !== remoteCandidate._cloud.revision) {
               throw new Error("sync_comparison_changed");
             }
-            state.lastImportReceipt = importApi.replaceImportedCandidate(localStorage, latest, new Date(), displayed);
+            window.voyageApp?.normalizeLocalTrip?.(latest);
+            const now = new Date();
+            state.lastImportReceipt = await importApi.withDurableReplacement(localStorage, scope,
+              archived => importApi.replaceImportedCandidate(localStorage,latest,now,displayed,archived));
             autoSaveMutedUntil = Date.now() + 3000;
             delete state.remoteUpdates[tripId];
             ui.undoButton.hidden = false;
             window.voyageApp?.rehydrateAndRender?.();
             renderTrips();
             ui.conflictModal.hidden = true;
+            openUpdatedTrip(state.lastImportReceipt.importedTripId);
             setMessage("這台裝置已更新為雲端版本。原本的本機版本可用「撤銷匯入」還原。");
           } catch (err) {
-            const message = err.message === "sync_comparison_changed"
-              ? "版本已變動，請關閉後重新比較。"
-              : "暫時無法更新到雲端版。請下載草稿並確認本機空間後再試。";
+            const message = syncUpdateMessage(err, readingCloud);
             ui.conflictContent.querySelector(".account-cloud-compare-message")?.remove();
             const notice = document.createElement("p");
             notice.setAttribute("role", "alert");
@@ -2637,6 +2701,7 @@
       || getImportApi()?.getRecoverableImportBackupReceipt(localStorage)
       || null;
     ui.undoButton.hidden = !state.lastImportReceipt;
+    findSyncUndo();
     await refreshQueue();
     const client = ensureClient();
     if (!client) {
