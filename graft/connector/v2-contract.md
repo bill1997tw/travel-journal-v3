@@ -7,5 +7,5 @@
 - s · function · L27-L27 — s=(maxLength,extra={})
 - op · function · L39-L39 — op=(name,properties,required)
 - partial · function · L40-L40 — partial=fieldsSchema
-- tripPaths · function · L64-L91 — function tripPaths()
-- v2Spec · function · L92-L116 — function v2Spec(origin,{productionMode=false,tripsEnabled=false}={})
+- tripPaths · function · L64-L96 — function tripPaths()
+- v2Spec · function · L97-L121 — function v2Spec(origin,{productionMode=false,tripsEnabled=false}={})

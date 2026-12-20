@@ -469,6 +469,19 @@ function syncAppShellState(viewName) {
   document.querySelectorAll('.mobile-dock-btn:not([data-target="rate"])').forEach(button => {
     button.setAttribute("aria-disabled", String(!activeTripId));
   });
+  syncMobileDockSelection();
+}
+
+function syncMobileDockSelection(itineraryTarget = "timeline") {
+  const target = activeTripId ? {
+    itinerary: itineraryTarget, budget: "expenses", vouchers: "vouchers", checklists: "settings"
+  }[activeWorkspaceTab] : null;
+  for (const button of document.querySelectorAll(".mobile-dock-btn")) {
+    const current = button.dataset.target === target;
+    button.classList.toggle("active", current);
+    if (current) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
 }
 
 function rememberLastMobileTrip(tripId) {
@@ -1126,7 +1139,13 @@ function setupEventListeners() {
   // 新增旅程按鈕
   document.getElementById("global-add-trip-btn").addEventListener("click", () => openTripEditorModal());
   document.getElementById("dashboard-favorites-open")?.addEventListener("click", () => switchView("favorites"));
-  document.getElementById("dashboard-empty-add-trip").addEventListener("click", () => openTripEditorModal());
+  document.getElementById("dashboard-empty-add-trip").addEventListener("click", () =>
+    openTripEditorModal(null, {quick: !trips.length && Boolean(window.voyageAccountCloud?.getSession?.())}));
+  document.getElementById("trip-quick-more").addEventListener("click", event => {
+    const expanded = event.currentTarget.getAttribute("aria-expanded") !== "true";
+    event.currentTarget.setAttribute("aria-expanded", String(expanded));
+    document.getElementById("trip-form").classList.toggle("show-trip-extras", expanded);
+  });
   const startTripImport = () => {
     openTripEditorModal();
     document.getElementById("trip-editor-modal").dataset.openImporter = "true";
@@ -2095,6 +2114,7 @@ window.enterWorkspace = function(tripId) {
 
 function switchWorkspaceTab(tabId) {
   activeWorkspaceTab = tabId;
+  syncMobileDockSelection();
 
   // 側邊欄按鈕高亮
   document.querySelectorAll("[data-ws-tab]").forEach(btn => {
@@ -4870,6 +4890,11 @@ function openExpenseModal(itemId = null) {
     }
   }
 
+  const expenseId = document.getElementById("exp-id").value;
+  const reference = document.getElementById("expense-reference");
+  reference.hidden = !expenseId;
+  reference.open = false;
+  document.getElementById("expense-reference-id").textContent = expenseId;
   modal.classList.add("active");
 }
 
@@ -6576,13 +6601,23 @@ function renderTripMemberInputs(count, existingNames = []) {
   }
 }
 
-function openTripEditorModal(tripId = null) {
+function openTripEditorModal(tripId = null, {quick = false} = {}) {
   const modal = document.getElementById("trip-editor-modal");
   delete modal.dataset.openImporter;
   const form = document.getElementById("trip-form");
   const title = document.getElementById("trip-modal-title");
   
   form.reset();
+  form.classList.toggle("quick-trip", quick);
+  form.classList.remove("show-trip-extras");
+  document.getElementById("trip-quick-more").setAttribute("aria-expanded", "false");
+  document.getElementById("trip-quick-end").hidden = !quick;
+  document.getElementById("trip-quick-options").hidden = !quick;
+  const end = document.getElementById("t-end-date");
+  end.required = quick;
+  end.setCustomValidity("");
+  end.oninput = () => end.setCustomValidity("");
+  document.getElementById("t-date").oninput = () => end.setCustomValidity("");
   document.getElementById("t-image-base64").value = "";
   document.getElementById("t-upload-preview").style.display = "none";
   document.getElementById("t-upload-preview").src = "";
@@ -6620,11 +6655,15 @@ function openTripEditorModal(tripId = null) {
       }
     }
   } else {
-    title.innerText = "規劃新的冒險旅程";
+    title.innerText = quick ? "建立第一趟旅程" : "規劃新的冒險旅程";
     const today = new Date().toISOString().split('T')[0];
     document.getElementById("t-date").value = today;
-    document.getElementById("t-travelers-count").value = 2;
-    renderTripMemberInputs(2, ["我", "旅伴"]);
+    document.getElementById("t-travelers-count").value = quick ? 1 : 2;
+    if (quick) {
+      end.value = today;
+      document.getElementById("t-duration").value = 1;
+      renderTripMemberInputs(1, [localStorage.getItem("voyage_user_name") || "我"]);
+    } else renderTripMemberInputs(2, ["我", "旅伴"]);
   }
 
   modal.classList.add("active");
@@ -6644,7 +6683,15 @@ function handleTripSubmit(e) {
   const title = document.getElementById("t-title").value.trim();
   const location = document.getElementById("t-location").value.trim();
   const date = document.getElementById("t-date").value;
-  const duration = parseInt(document.getElementById("t-duration").value) || 2;
+  const quick = !id && e.currentTarget.classList.contains("quick-trip");
+  const end = document.getElementById("t-end-date");
+  const duration = quick ? 1 + (Date.parse(end.value) - Date.parse(date)) / 86400000
+    : parseInt(document.getElementById("t-duration").value) || 2;
+  if (quick && (!Number.isSafeInteger(duration) || duration < 1)) {
+    end.setCustomValidity("結束日期不能早於出發日期。");
+    end.reportValidity();
+    return;
+  }
   
   const count = parseInt(document.getElementById("t-travelers-count").value) || 2;
   document.getElementById("t-travelers").value = count + "人同行";
@@ -6722,8 +6769,8 @@ function handleTripSubmit(e) {
       }
     };
     trips.unshift(newTrip);
-    if (openImporter) activeTripId = newTrip.id;
-    showToast("成功建立新旅程！立即開啟小本本規劃吧！", "success");
+    if (openImporter || quick) activeTripId = newTrip.id;
+    showToast(quick ? "第一趟旅程建好了！可以先新增第一個景點。" : "成功建立新旅程！立即開啟小本本規劃吧！", "success");
   }
 
   persistTrips();
@@ -9078,15 +9125,12 @@ window.switchMobileTab = function(target) {
     showToast("請先選擇或建立旅程，再使用旅程工具。", "info");
     return;
   }
-  document.querySelectorAll(".mobile-dock-btn").forEach(item => {
-    item.classList.toggle("active", item.getAttribute("data-target") === target);
-  });
-
   if (target === "timeline") {
     switchWorkspaceTab("itinerary");
     window.scrollTo({ top: 0, behavior: "smooth" });
   } else if (target === "alt-spots") {
     switchWorkspaceTab("itinerary");
+    syncMobileDockSelection("alt-spots");
     setTimeout(() => {
       const altSec = document.getElementById("ws-alt-spots-container") || document.querySelector(".alternatives-column");
       if (altSec) {

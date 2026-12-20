@@ -6007,9 +6007,7 @@ body.guest-readonly-active header.guest-share-hero {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 1rem;
-  background:
-    radial-gradient(circle at 86% 20%, rgba(245, 158, 11, 0.16), transparent 28%),
-    rgba(255, 255, 255, 0.78);
+  background: var(--bg-card);
   color: var(--text-primary);
   text-align: left;
   font: inherit;
@@ -6027,8 +6025,8 @@ body.guest-readonly-active header.guest-share-hero {
   border-radius: 15px;
   display: grid;
   place-items: center;
-  background: linear-gradient(145deg, var(--accent-color), #e98b5d);
-  color: white;
+  background: var(--primary-button);
+  color: var(--primary-ink);
   font-size: 1.7rem;
 }
 
@@ -7576,3 +7574,10 @@ html[data-palette] :is(button, summary, select, input, textarea, a):focus-visibl
 }
 
 #workspace-sync-compare { min-height: 44px; }
+#trip-form.quick-trip #trip-duration-group,
+#trip-form.quick-trip:not(.show-trip-extras) .trip-editor-extra,
+#trip-form [hidden] { display: none; }
+.assistant-form-feedback { color: var(--danger); }
+.assistant-form-feedback:empty { display: none; }
+.assistant-approval { margin-bottom: 1rem; }
+.assistant-approval article { padding: .6rem 0; border-bottom: 1px solid var(--border-color); }

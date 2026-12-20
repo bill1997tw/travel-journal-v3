@@ -11,8 +11,8 @@ const tagChips = read("tag-chips.js");
 const favoritesView = html.slice(html.indexOf('<section id="view-favorites"'), html.indexOf("<!-- ================= 2. 我的旅程列表視圖"));
 
 test("favorites v2 stylesheet is loaded after index.css and cached offline", () => {
-  assert.ok(html.indexOf("favorites-v2.css?v=v2") > html.indexOf("index.css?v="), "loaded after index.css");
-  assert.match(sw, /"\.\/favorites-v2\.css\?v=v2"/u);
+  assert.ok(html.indexOf("favorites-v2.css?v=v3") > html.indexOf("index.css?v="), "loaded after index.css");
+  assert.match(sw, /"\.\/favorites-v2\.css\?v=v3"/u);
   assert.match(html, /account-favorites\.js\?v=v11/u);
   assert.match(sw, /account-favorites\.js\?v=v11/u);
 });

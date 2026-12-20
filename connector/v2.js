@@ -58,7 +58,21 @@ async function maintain(q,requestId) {
 async function management(q,ctx,actor,method,body,tripsEnabled) {
   if(method==="GET"){
     const keys=await q("select id,collection,trips,scopes,created_at,expires_at,revoked_at from voyage_private.v2_keys where account=$1 order by created_at desc limit 100",[actor]);
-    return ok({keys,retention:await retention(q),tripsEnabled});
+    const rows=await q(`select p.id,p.payload,p.expires_at - interval '15 minutes' created_at,p.expires_at,k.collection
+      from voyage_private.v2_previews p join voyage_private.v2_keys k on k.id=p.key_id
+      where k.account=$1 and k.revoked_at is null and k.expires_at>now()
+        and p.expires_at>now() and p.approved_at is null and p.result is null
+      order by p.expires_at desc,p.id limit 40`,[actor]);
+    const pending=[];
+    for(const row of rows){
+      const trip=row.payload?.trip;
+      if(row.collection?!await owns(q,row.collection):!(tripsEnabled&&id(trip)&&await tripsAccessible(q,[trip],true)))continue;
+      pending.push({id:row.id,title:trip?row.payload.title||"旅程":"收藏資料夾",
+        collection:row.collection,summary:Array.isArray(row.payload.summary)?row.payload.summary.slice(0,3):[],
+        created_at:row.created_at,expires_at:row.expires_at});
+      if(pending.length===20)break;
+    }
+    return ok({keys,retention:await retention(q),tripsEnabled,pending});
   }
   if(method!=="POST"||!object(body))return invalid();
   if(body.action==="create"&&"trips" in body)return tripsEnabled?createTripKey(q,ctx,actor,body):invalid();

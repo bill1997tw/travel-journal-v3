@@ -186,10 +186,10 @@ test("the OpenAPI spec adds the trip and expense operations only when trips are 
   const f=await setup(t);
   const spec=await v(f,"openapi.json");
   await require("@apidevtools/swagger-parser").validate(structuredClone(spec.body));
-  assert.equal(Object.keys(spec.body.paths).length,12);
+  assert.equal(Object.keys(spec.body.paths).length,13);
   assert.ok(!spec.body.paths["/management"]&&!spec.body.paths["/maintenance"]);
   const ids=Object.values(spec.body.paths).flatMap(p=>Object.values(p).map(o=>o.operationId));
-  for(const op of ["listAuthorizedTrips","getTripPlan","previewTripChanges","commitTripChanges","previewTripExpense","commitTripExpense"]) assert.ok(ids.includes(op),op);
+  for(const op of ["listAuthorizedTrips","getTripPlan","previewTripChanges","commitTripChanges","previewTripExpense","commitTripExpense","previewTripExpenseEdit"]) assert.ok(ids.includes(op),op);
   const off=await fixture({v2Enabled:true});t.after(()=>off.db.close());
   assert.equal(Object.keys((await v(off,"openapi.json")).body.paths).length,6,"Phase 2 contract unchanged");
 });
@@ -207,8 +207,11 @@ test("a separately scoped expense is only appended after exact website approval"
   assert.equal((await v(f,"expenses/commit",key,commit)).statusCode,409);
   assert.equal((await manage(f,"B",{action:"review",previewId:commit.previewId})).statusCode,404);
   const review = await manage(f,"A",{action:"review",previewId:commit.previewId});
+  assert.deepEqual((await manage(f,"B")).body.pending,[]);
+  assert.equal((await manage(f,"A")).body.pending[0].id,commit.previewId);
   assert.equal(review.body.preview.expense.notes,"午餐");
   assert.equal((await manage(f,"A",{action:"approve",previewId:commit.previewId,digest:preview.body.digest})).statusCode,200);
+  assert.deepEqual((await manage(f,"A")).body.pending,[]);
   const saved = await v(f,"expenses/commit",key,commit);
   assert.equal(saved.statusCode,200);
   assert.deepEqual((await v(f,"expenses/commit",key,commit)).body,saved.body);
@@ -218,4 +221,35 @@ test("a separately scoped expense is only appended after exact website approval"
   assert.equal(row.state.trip.ledger[1].cost,460);
   assert.equal(row.state.trip.ledger[1].date,"2026-12-20");
   assert.equal(row.state.trip.repayInfo,"SECRET");
+});
+
+test("expense edits and deletion require approval and expose no old ledger values to the app key", async t => {
+  const f=await setup(t);
+  const {body:{key}}=await tripKey(f,[extra],["expenses:write"]);
+  await f.db.query("update trip_documents set state=jsonb_set(state,'{trip,ledger}',$2::jsonb) where trip_id=$1",
+    [extra,JSON.stringify([{id:"exp-fixture",name:"private-name",day:1,category:"餐飲",cost:460,notes:"private-note"},
+      {id:"exp-other",amount:555}])]);
+  const route="trips/"+extra+"/expenses/edits/preview";
+  const edit=await v(f,route,key,{revision:7,expenseId:"exp-fixture",action:"update",fields:{amount:500,notes:"新備註"}});
+  assert.equal(edit.statusCode,200);
+  assert.doesNotMatch(JSON.stringify(edit.body),/private-|460/);
+  const review=await manage(f,"A",{action:"review",previewId:edit.body.previewId});
+  assert.equal(review.body.preview.expense.before.amount,460);
+  const editCommit={previewId:edit.body.previewId,idempotencyKey:randomUUID()};
+  assert.equal((await v(f,"expenses/commit",key,editCommit)).statusCode,409);
+  assert.equal((await manage(f,"A",{action:"approve",previewId:edit.body.previewId,digest:edit.body.digest})).statusCode,200);
+  assert.equal((await v(f,"expenses/commit",key,editCommit)).body.revision,8);
+  assert.equal((await state(f)).state.trip.ledger[0].cost,500);
+  assert.equal((await state(f)).state.trip.ledger[0].notes,"新備註");
+  const stale=await v(f,route,key,{revision:7,expenseId:"exp-fixture",action:"delete"});
+  assert.equal(stale.statusCode,409);
+  const removal=await v(f,route,key,{revision:8,expenseId:"exp-fixture",action:"delete"});
+  assert.equal(removal.statusCode,200);
+  assert.equal((await state(f)).state.trip.ledger.length,2);
+  assert.equal((await manage(f,"A",{action:"approve",previewId:removal.body.previewId,digest:removal.body.digest})).statusCode,200);
+  const commit={previewId:removal.body.previewId,idempotencyKey:randomUUID()};
+  const result=await v(f,"expenses/commit",key,commit);
+  assert.equal(result.body.revision,9);
+  assert.deepEqual((await v(f,"expenses/commit",key,commit)).body,result.body);
+  assert.deepEqual((await state(f)).state.trip.ledger,[{id:"exp-other",amount:555}]);
 });

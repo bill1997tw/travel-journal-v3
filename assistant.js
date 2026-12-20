@@ -10,6 +10,16 @@
   function date(value) {
     return value ? new Date(value).toLocaleString("zh-TW") : "尚未使用";
   }
+  function formFeedback(form, button) {
+    const feedback=element("p","",{className:"assistant-form-feedback"});
+    feedback.setAttribute("role","alert");
+    form.append(feedback,button);
+    return (message,field) => {
+      feedback.textContent=message;
+      field?.focus({preventScroll:true});
+      field?.scrollIntoView({block:"nearest"});
+    };
+  }
   async function open() {
     if (active) return;
     const client=window.getVoyageSupabaseClient?.();
@@ -70,7 +80,7 @@
     const readOnlyManager=location.hostname!=="travel-journal-v3.vercel.app";
     async function appendWriteControls() {
       const endpoint="/api/v2/management";
-      const {keys,tripsEnabled}=await call(undefined,endpoint);
+      const {keys,tripsEnabled,pending=[]}=await call(undefined,endpoint);
       const {data:collections,error}=await client.from("favorite_collections")
         .select("id,name").eq("user_id",userId).order("name");
       if (!dialog.open) return;
@@ -90,12 +100,13 @@
         wrap.append(box);form.append(wrap);return box;
       });
       const create=element("button","建立 24 小時收藏金鑰",{className:"btn btn-primary"});
-      form.append(create);
+      const collectionFeedback=formFeedback(form,create);
       section.append(form);
       form.onsubmit=async e=>{
         e.preventDefault();
         const scopes=checks.filter(box=>box.checked).map(box=>box.value);
-        if(!scopes.length)return failed(Error("請先選擇權限。"));
+        collectionFeedback("");
+        if(!scopes.length)return collectionFeedback("請至少勾選 1 項權限。",checks[0]);
         if(!window.confirm("確定授權這個收藏資料夾？金鑰只會顯示一次。"))return;
         create.disabled=true;
         try {
@@ -117,21 +128,28 @@
         tripRows=data||[];
         const tripForm=element("form");
         tripForm.append(element("h4",readOnlyManager?"行程編輯（隔離測試）":"行程編輯"),
-          element("p","每把金鑰最多 20 趟旅程，有效 24 小時；寫入需要您是旅程擁有者或編輯者，且每次都要本人批准預覽。不支援刪除。"));
+          element("p","每把金鑰最多 20 趟旅程，有效 24 小時。新增、修改或刪除支出都要由本人批准預覽。"));
+        const tripChoices=element("fieldset");
+        const permissionChoices=element("fieldset");
+        tripChoices.append(element("legend","選旅程"));
+        permissionChoices.append(element("legend","選權限"));
+        tripForm.append(tripChoices,permissionChoices);
         const tripBoxes=tripRows.map(trip=>{
           const wrap=element("label",trip.title||trip.id.slice(0,8)),box=element("input",null,{type:"checkbox",value:trip.id});
-          wrap.append(box);tripForm.append(wrap);return box;
+          wrap.append(box);tripChoices.append(wrap);return box;
         });
-        const tripScopes=[["trips:read","讀取行程"],["itinerary:write","提出行程新增／編輯／排序"],["expenses:write","提出新增支出"]].map(([scope,label])=>{
-          const wrap=element("label",label),box=element("input",null,{type:"checkbox",value:scope});
-          wrap.append(box);tripForm.append(wrap);return box;
+        const tripScopes=[["trips:read","讀取行程"],["itinerary:write","提出行程新增／編輯／排序"],["expenses:write","提出新增／修改／刪除支出"]].map(([scope,label])=>{
+          const wrap=element("label",label),box=element("input",null,{type:"checkbox",value:scope,checked:scope==="trips:read"});
+          wrap.append(box);permissionChoices.append(wrap);return box;
         });
         const tripCreate=element("button","建立 24 小時行程金鑰",{className:"btn btn-primary"});
-        tripForm.append(tripCreate);
+        const tripFeedback=formFeedback(tripForm,tripCreate);
         tripForm.onsubmit=async e=>{
           e.preventDefault();
           const trips=tripBoxes.filter(b=>b.checked).map(b=>b.value),scopes=tripScopes.filter(b=>b.checked).map(b=>b.value);
-          if(!trips.length||!scopes.length)return failed(Error("請選擇旅程與權限。"));
+          tripFeedback("");
+          if(!trips.length)return tripFeedback(tripRows.length?"請至少勾選 1 趟旅程。":"目前沒有可授權的雲端旅程。",tripBoxes[0]);
+          if(!scopes.length)return tripFeedback("請至少勾選 1 項權限（只需要查看時可勾「讀取行程」）。",tripScopes[0]);
           if(!window.confirm("確定授權這些旅程？金鑰只會顯示一次。"))return;
           tripCreate.disabled=true;
           try{
@@ -163,13 +181,32 @@
         section.append(row);
       }
       const review=element("form");
+      const approval=element("section",null,{className:"assistant-approval"});
+      const pendingTitle=element("h3","待批准（"+pending.length+"）");
+      const pendingList=element("div");
+      const pendingRows=new Map();
+      const manual=element("details");
+      manual.append(element("summary","找不到？手動輸入預覽編號"),review);
       const reviewLabel=element("label","助理提供的預覽編號");
       const preview=element("input",null,{className:"form-input",required:true,maxLength:36});
       reviewLabel.append(preview);
       const reviewButton=element("button","查看待審核內容",{className:"btn btn-secondary"});
       const result=element("div",null,{className:"assistant-review-result"});
       result.setAttribute("aria-live","polite");
-      review.append(reviewLabel,reviewButton,result);
+      review.append(reviewLabel,reviewButton);
+      approval.append(pendingTitle,pendingList,manual,result);
+      for(const entry of pending){
+        const row=element("article");
+        const name=collections?.find(c=>c.id===entry.collection)?.name||entry.title;
+        row.append(element("strong",name),element("p","有效至 "+date(entry.expires_at)));
+        for(const line of entry.summary) row.append(element("p",line));
+        const view=element("button","查看並批准",{type:"button",className:"btn btn-primary"});
+        view.onclick=()=>{preview.value=entry.id;review.requestSubmit();};
+        row.append(view);
+        pendingRows.set(entry.id,row);
+        pendingList.append(row);
+      }
+      if(!pendingRows.size)pendingList.append(element("p","目前沒有待批准的預覽。"));
       const showReviewError=message=>{
         const alert=element("p",message,{className:"assistant-review-error",style:"color:#a12d2d;font-weight:600"});
         alert.setAttribute("role","alert");
@@ -195,7 +232,10 @@
             approve.disabled=true;
             try{
               await call({action:"approve",previewId:proposed.id,digest:proposed.digest},endpoint);
-              result.replaceChildren(element("p","已批准。請通知助理提交這份預覽。"));
+              pendingRows.get(proposed.id)?.remove();
+              pendingRows.delete(proposed.id);
+              pendingTitle.textContent="待批准（"+pendingRows.size+"）";
+              result.replaceChildren(element("p","已批准。回到對話跟助理說「已批准」即可。"));
             }catch(e){
               const alert=element("p",reviewError(e,"approve"),{className:"assistant-review-error",style:"color:#a12d2d;font-weight:600"});
               alert.setAttribute("role","alert");
@@ -210,7 +250,7 @@
           }else result.append(element("p","收藏資料夾："+title),detail,approve);
         }catch(e){showReviewError(reviewError(e,"review"))}finally{reviewButton.disabled=false}
       };
-      section.append(review);
+      content.prepend(approval);
       content.append(section);
     }
     function failed(err) {
@@ -243,13 +283,14 @@
       const choices=trips.map(t=>makeInput(t.title+" · "+t.id.slice(0,8),{type:"checkbox",value:t.id}));
       const favorites=makeInput("另授權我的全部私人收藏（含個人評分）",{type:"checkbox"});
       const submit=element("button","建立唯讀金鑰",{className:"btn btn-primary"});
-      form.append(submit);
+      const feedback=formFeedback(form,submit);
       form.onsubmit=async event=>{
         event.preventDefault();
         const trips=choices.filter(c=>c.checked).map(c=>c.value);
         const scopes=trips.length?["trips:read"]:[];
         if (favorites.checked) scopes.push("favorites:read");
-        if (!scopes.length) return failed(Error("請先選擇旅程或收藏。"));
+        feedback("");
+        if (!scopes.length) return feedback("請至少勾選 1 趟旅程或私人收藏。",choices[0]||favorites);
         if (!window.confirm("確定授權這些資料？完整金鑰只會顯示一次。")) return;
         submit.disabled=true;
         try {

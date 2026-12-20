@@ -47,6 +47,7 @@ async function main() {
         return route.abort();
       });
       await page.goto(origin);
+      await page.addStyleTag({content:"*, *::before, *::after { transition: none !important; }"});
       await page.locator("#app-entry-guest-btn").click();
       await page.locator("#main-app-container").waitFor({state:"visible"});
       await page.evaluate(() => {
@@ -94,9 +95,9 @@ async function main() {
           const result = await page.evaluate(() => {
             const root = getComputedStyle(document.documentElement);
             const context = document.createElement("canvas").getContext("2d",{willReadFrequently:true});
-            const lum = token => {
+            const lum = color => {
               context.fillStyle = "#000";
-              context.fillStyle = root.getPropertyValue(token).trim();
+              context.fillStyle = color;
               context.fillRect(0,0,1,1);
               const rgb = [...context.getImageData(0,0,1,1).data].slice(0,3).map(v=>v/255)
                 .map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
@@ -107,7 +108,15 @@ async function main() {
               for(const text of ["--text-primary","--text-secondary","--accent-color"])
                 pairs.push([text,surface]);
             }
-            return pairs.map(pair=>{const [a,b]=pair.map(lum);return [pair,(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)]});
+            const contrast = (first, second) => {
+              const [a,b] = [first,second].map(lum);
+              return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);
+            };
+            const card = document.querySelector(".dashboard-favorites-entry");
+            const background = getComputedStyle(card).backgroundColor;
+            const cardPairs = ["strong","em","b","small"].map(tag =>
+              ["收藏日記 "+tag, contrast(getComputedStyle(card.querySelector(tag)).color,background)]);
+            return [...pairs.map(pair=>[pair,contrast(...pair.map(token=>root.getPropertyValue(token).trim()))]),...cardPairs];
           });
           for(const [pair, ratio] of result) assert.ok(ratio>=4.5, palette+" "+mode+" "+pair+" "+ratio);
           for (const view of ["dashboard","trips","favorites","budget"]) {

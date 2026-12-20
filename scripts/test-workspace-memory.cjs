@@ -47,6 +47,8 @@ async function main() {
       });
       await page.reload();
       await page.waitForFunction(()=>window.voyageApp && activeTripId);
+      assert.equal(await page.locator(".mobile-dock-btn.active").getAttribute("data-target"),"settings");
+      assert.equal(await page.locator(".mobile-dock-btn.active").getAttribute("aria-current"),"page");
       for (const target of ["dashboard","favorites"]) {
         await page.evaluate(view => {
           switchView(view);

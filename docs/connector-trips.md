@@ -45,3 +45,9 @@ Status: **enabled in isolated QA only** (2026-12-19). QA Supabase `agbetfwlvfqrk
 新的旅程金鑰可勾選 `expenses:write`，既有金鑰的授權維持原樣。透過 `trips:read` 取得要記帳的旅程與目前的 `revision`，以 `POST /trips/{id}/expenses/preview` 送出 `revision`、台幣整元 `amount`、`category`、位於旅程期間的 `date`（YYYY-MM-DD）與選填的 `notes`。可用類別為住宿、交通、餐飲、景點、購物、雜支。
 
 由網站帳號查看、批准後，以同一把金鑰呼叫 `POST /expenses/commit`，送出 `previewId` 和 UUID 格式的 `idempotencyKey`。重試使用同一個冪等鍵。若旅程版本已變動，回 409 並重新產生預覽。提交成功後支出進入旅程的記帳與預算分析。
+
+## 修改或刪除支出
+
+用原本的 `expenses:write` 金鑰和最新旅程 revision，呼叫 `POST /trips/{id}/expenses/edits/preview`。傳入 `expenseId`、`action`（`update` 或 `delete`）及 `revision`。修改時以 `fields` 傳要改的金額、類別、日期或備註，刪除時省略 `fields`。可以從新增預覽或網站支出編輯視窗的「支出編號」取得 ID。既有支出內容只在本人批准頁可見。
+
+網站收到並批准預覽後，使用既有 `POST /expenses/commit` 和同一冪等鍵提交。若有連動代墊，請在網站處理。API 不修改外幣支出的金額或原匯率。

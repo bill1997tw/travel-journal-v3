@@ -3,7 +3,7 @@
 // exact website-approved previews bound to a document revision, idempotent commit.
 const {randomUUID}=require("node:crypto");
 const {project,resolve,apply,Invalid}=require("./itinerary");
-const {scope:expenseScope,resolveExpense,applyExpense}=require("./expenses");
+const {scope:expenseScope,resolveExpense,resolveExpenseEdit,applyExpense}=require("./expenses");
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const id=x=>typeof x==="string"&&uuid.test(x);
 const TRIP_SCOPES=["trips:read","itinerary:write",expenseScope];
@@ -83,7 +83,7 @@ async function tripOperation(q,key,ctx,method,path,query,body) {
       [p.id,body.idempotencyKey,JSON.stringify(result)]);
     return ok(result);
   }
-  const m=path.match(/^\/trips\/([0-9a-f-]{36})\/(plan|change-previews|expenses\/preview)$/);
+  const m=path.match(/^\/trips\/([0-9a-f-]{36})\/(plan|change-previews|expenses\/(?:preview|edits\/preview))$/);
   if(!m||!id(m[1]))return missing();
   const trip=m[1];
   // Keys are pinned to trips at issue time; membership is re-checked on every call.
@@ -96,18 +96,34 @@ async function tripOperation(q,key,ctx,method,path,query,body) {
     if(!doc)return missing();
     return ok({trip,role:r,revision:doc.revision,...project(doc.state)});
   }
-  if((m[2]==="change-previews"||m[2]==="expenses/preview")&&method==="POST"){
-    const expenseWrite=m[2]==="expenses/preview", requiredScope=expenseWrite?expenseScope:"itinerary:write";
+  if(m[2]!=="plan"&&method==="POST"){
+    const expenseWrite=m[2].startsWith("expenses/"), expenseEdit=m[2]==="expenses/edits/preview";
+    const requiredScope=expenseWrite?expenseScope:"itinerary:write";
     if(!has(requiredScope))return need();
-    if(!exact(body,expenseWrite?["revision","amount","category","date","notes"]:["revision","operations"])||
+    const fields=expenseEdit?["revision","action","expenseId","fields"]
+      :expenseWrite?["revision","amount","category","date","notes"]:["revision","operations"];
+    if(!exact(body,fields)||
        !Number.isSafeInteger(body.revision)||body.revision<0)return invalid();
     if(!await tripsAccessible(q,[trip],true))return reply(403,"TRIP_EDIT_REQUIRED");
     const doc=await document(q,trip);
     if(!doc)return missing();
     if(doc.revision!==body.revision)return conflict();
-    let operations,expense,summary;
+    let operations,expense,summary,publicSummary;
     try{
-      if(expenseWrite){
+      if(expenseEdit){
+        expense=resolveExpenseEdit(body,doc.state);
+        const label=expense.action==="delete"?"刪除支出":"修改支出";
+        publicSummary=[label+"，待本人批准"];
+        summary=[label+"「"+(expense.before.name||expense.id)+"」",
+          "原支出："+(expense.before.date||(expense.before.day?"DAY "+expense.before.day:"日期未填"))+
+            " "+(expense.before.category||"未分類")+" NT$ "+expense.before.amount];
+        if(expense.changes){
+          const names={cost:"金額（台幣）",category:"類別",date:"日期",notes:"備註"};
+          for(const [field,value] of Object.entries(expense.changes)){
+            if(names[field])summary.push(names[field]+"改為 "+(value===""?"（空白）":value));
+          }
+        }
+      }else if(expenseWrite){
         expense=resolveExpense(body,doc.state);
         applyExpense(doc.state,expense);
         summary=[expense.date+" "+expense.category+" NT$ "+expense.amount+(expense.notes?"｜"+expense.notes:"")];
@@ -122,7 +138,8 @@ async function tripOperation(q,key,ctx,method,path,query,body) {
     const digest=ctx.hash("preview:"+previewId+":"+payload);
     await q("insert into voyage_private.v2_previews(id,key_id,scope,payload,digest) values($1,$2,$3,$4::text::jsonb,$5)",
       [previewId,key.id,requiredScope,payload,digest]);
-    return ok({previewId,digest,summary,...(expenseWrite?{expense}:{operations})});
+    return ok(expenseEdit?{previewId,digest,summary:publicSummary}
+      :{previewId,digest,summary,...(expenseWrite?{expense}:{operations})});
   }
   return missing();
 }

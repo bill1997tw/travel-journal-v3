@@ -8,12 +8,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>悠遊小本本 Voyage Book | 您的專屬旅行規劃與分帳管家</title>
   <meta name="description" content="悠遊小本本是一個為自助旅行與重機愛好者設計的精美企劃工具，包含詳細日程、景點與餐廳備案庫、行李打包清單、多人費用代墊分帳以及回憶日記。">
-  <link rel="stylesheet" href="index.css?v=v56">
+  <link rel="stylesheet" href="index.css?v=v57">
   <link rel="stylesheet" href="cloud-sync.css?v=v40">
   <link rel="stylesheet" href="app-entry.css?v=v35">
   <link rel="stylesheet" href="assistant.css?v=v1">
   <link rel="stylesheet" href="mobile-viewport.css?v=v6">
-  <link rel="stylesheet" href="favorites-v2.css?v=v2">
+  <link rel="stylesheet" href="favorites-v2.css?v=v3">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/app-icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/app-icon.svg">
@@ -1382,11 +1382,18 @@
             <label for="t-date">出發日期 *</label>
             <input type="date" class="form-input" id="t-date" required>
           </div>
-          <div class="form-group">
+          <div class="form-group" id="trip-quick-end" hidden>
+            <label for="t-end-date">結束日期 *</label>
+            <input type="date" class="form-input" id="t-end-date">
+          </div>
+          <div class="form-group" id="trip-duration-group">
             <label for="t-duration">旅行天數 *</label>
             <input type="number" class="form-input" id="t-duration" min="1" placeholder="例如：2" required>
           </div>
-          <div class="form-group" style="grid-column: span 2;">
+          <div class="form-group form-group-full" id="trip-quick-options" hidden>
+            <button type="button" class="btn btn-secondary" id="trip-quick-more" aria-expanded="false">更多設定（可稍後填寫）</button>
+          </div>
+          <div class="form-group trip-editor-extra" style="grid-column: span 2;">
             <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 1rem; margin-bottom: 0.5rem;">
               <div>
                 <label for="t-travelers-count">隨行人數 *</label>
@@ -1415,19 +1422,19 @@
             <!-- 隱藏欄位，相容原有程式碼的 t-travelers -->
             <input type="hidden" id="t-travelers" value="2">
           </div>
-          <div class="form-group">
+          <div class="form-group trip-editor-extra">
             <label for="t-luggage">行李限制規定</label>
             <input type="text" class="form-input" id="t-luggage" placeholder="例如：來回各 20KG 托運行李">
           </div>
-          <div class="form-group">
+          <div class="form-group trip-editor-extra">
             <label for="t-rental">租車/重機店資訊</label>
             <input type="text" class="form-input" id="t-rental" placeholder="例如：Rental 819 伊勢店、租借大復古檔車">
           </div>
-          <div class="form-group">
+          <div class="form-group trip-editor-extra">
             <label for="t-hotel">住宿飯店資訊</label>
             <input type="text" class="form-input" id="t-hotel" placeholder="例如：名古屋格蘭比亞大飯店">
           </div>
-          <div class="form-group">
+          <div class="form-group trip-editor-extra">
             <label for="t-continent">世界區域 *</label>
             <select class="form-select" id="t-continent" required>
               <option value="Asia">亞洲 (Asia)</option>
@@ -1438,7 +1445,7 @@
               <option value="Oceania">大洋洲 (Oceania)</option>
             </select>
           </div>
-          <div class="form-group form-group-full">
+          <div class="form-group form-group-full trip-editor-extra">
             <label>上傳旅程封面照片</label>
             <div class="image-upload-zone" id="t-upload-zone">
               <span id="t-upload-text">點擊或拖曳封面相片至此...</span>
@@ -1719,6 +1726,10 @@
       <h2 class="modal-title" id="expense-modal-title">新增消費支出明細</h2>
       <form id="expense-form">
         <input type="hidden" id="exp-id">
+        <details id="expense-reference" hidden>
+          <summary>支出編號</summary>
+          <code id="expense-reference-id"></code>
+        </details>
         <div class="form-grid" style="grid-template-columns: 1fr;">
           <div class="form-group">
             <label for="exp-name">消費項目名稱 *</label>
@@ -2470,7 +2481,7 @@
 
   <!-- 13. 📱 手機專屬懸浮快捷工具膠囊 (Mobile Floating Quick Action Dock) -->
   <div class="mobile-floating-dock" id="mobile-floating-dock">
-    <button class="mobile-dock-btn active" data-target="timeline" onclick="switchMobileTab('timeline')">
+    <button class="mobile-dock-btn" data-target="timeline" onclick="switchMobileTab('timeline')">
       <span class="dock-icon">📅</span>
       <span class="dock-label">行程</span>
     </button>
@@ -2527,8 +2538,8 @@
   <script src="exchange-rate.js?v=v1"></script>
   <script src="media-uploader.js?v=v3"></script>
   <script src="workspace-memory.js?v=v2"></script>
-  <script src="app.js?v=v61"></script>
+  <script src="app.js?v=v62"></script>
   <script src="account-favorites.js?v=v11"></script>
-  <script src="assistant.js?v=v7"></script>
+  <script src="assistant.js?v=v8"></script>
 </body>
 </html>

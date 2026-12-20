@@ -15,6 +15,6 @@
 - createTripKey · function · L22-L37 — async function createTripKey(q,ctx,actor,body)
 - tripsAccessible · function · L40-L43 — async function tripsAccessible(q,trips,write)
 - document · function · L45-L48 — async function document(q,trip)
-- tripOperation · function · L50-L128 — async function tripOperation(q,key,ctx,method,path,query,body)
+- tripOperation · function · L50-L145 — async function tripOperation(q,key,ctx,method,path,query,body)
 - has · function · L51-L51 — has=s
-- isTripPath · function · L129-L129 — isTripPath=path
+- isTripPath · function · L146-L146 — isTripPath=path
