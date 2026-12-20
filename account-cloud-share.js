@@ -504,6 +504,7 @@ export function renderGuestTrip(result, refreshStatus = "", shareToken = "") {
           <span class="guest-share-badge">訪客唯讀模式</span>
           <div class="guest-share-refresh">
             <button type="button" class="btn btn-secondary guest-share-refresh-button">重新整理最新行程</button>
+            <button type="button" class="btn btn-secondary guest-share-print-button" title="只含行程，可存成 PDF">🖨️ 列印／存成 PDF</button>
             <span class="guest-share-refresh-status" role="status">${escapeHtml(refreshStatus)}</span>
           </div>
         </div>
@@ -620,9 +621,14 @@ async function initGuestReader(manager, token) {
     if (button) button.disabled = disabled;
   };
 
+  let latestTrip = null;
   const attachRefreshButton = () => {
     document.querySelector(".guest-share-refresh-button")
       ?.addEventListener("click", () => refresh(true));
+    document.querySelector(".guest-share-print-button")
+      ?.addEventListener("click", () => {
+        if (latestTrip && window.VoyageItineraryPrint) window.VoyageItineraryPrint.printItinerary(latestTrip);
+      });
   };
 
   const refresh = async (announceUnchanged = false) => {
@@ -654,6 +660,7 @@ async function initGuestReader(manager, token) {
           ? `目前已是最新・${checkedAt}`
           : `更新於 ${checkedAt}`;
 
+      latestTrip = result.trip;
       if (changed) {
         renderGuestTrip(result, statusText, token);
         currentSignature = nextSignature;

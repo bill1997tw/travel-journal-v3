@@ -1224,6 +1224,8 @@ function setupEventListeners() {
       document.getElementById("ws-edit-trip-btn")?.click();
     } else if (action === "share") {
       document.getElementById("ws-share-trip-btn")?.click();
+    } else if (action === "print") {
+      printActiveItinerary();
     } else if (action === "delete") {
       document.getElementById("ws-delete-current-trip-btn")?.click();
     }
@@ -4835,6 +4837,16 @@ function renderWorkspaceBudget() {
     settlementDiv.innerHTML = settlementHtml;
   }
 }
+
+// 行程表列印／存成 PDF：只用行程欄位（不含帳目、付款、票券與連結）。
+window.printActiveItinerary = function() {
+  const trip = trips.find(t => t.id === activeTripId);
+  if (!trip || !window.VoyageItineraryPrint) {
+    showToast("請先開啟一趟旅程再列印行程表。", "error");
+    return;
+  }
+  window.VoyageItineraryPrint.printItinerary(trip);
+};
 
 // 待換算支出：不計入台幣總額，需要本人按下才用目前可靠匯率換算（不自動改歷史金額）。
 function pendingConversionItems(trip) {

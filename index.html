@@ -365,6 +365,7 @@
               <button type="button" data-mobile-workspace-action="edit">⚙️ 編輯旅程設定</button>
               <button type="button" data-open-appearance>帳號設定</button>
               <button type="button" id="mobile-ws-share-trip-btn" data-mobile-workspace-action="share">🔗 免登入唯讀分享</button>
+              <button type="button" data-mobile-workspace-action="print">🖨️ 列印／存成 PDF 行程表</button>
               <button type="button" class="danger" data-mobile-workspace-action="delete">🗑️ 刪除當前旅程</button>
             </div>
           </details>
@@ -420,6 +421,9 @@
               </button>
               <button class="btn btn-secondary" id="ws-share-trip-btn" style="width:100%; font-size:0.85rem; padding:0.5rem; margin-top:0.5rem;">
                 🔗 免登入唯讀分享
+              </button>
+              <button class="btn btn-secondary" id="ws-print-trip-btn" onclick="printActiveItinerary()" style="width:100%; font-size:0.85rem; padding:0.5rem;" title="只含行程，不含帳目、付款與票券連結">
+                🖨️ 列印／存成 PDF 行程表
               </button>
               <button class="btn btn-secondary" id="ws-delete-current-trip-btn" onclick="deleteTrip(activeTripId)" style="width:100%; font-size:0.8rem; padding:0.45rem; color:var(--danger); border-color:rgba(169, 74, 66, 0.2);" title="刪除當前整趟旅程">
                 🗑️ 刪除當前旅程
@@ -2552,11 +2556,12 @@
   <script src="cloud-sync.js?v=v51"></script>
   <script src="tag-chips.js?v=v1"></script>
   <script src="itinerary-time.js?v=v1"></script>
-  <script type="module" src="account-cloud-share.js?v=v16"></script>
+  <script type="module" src="account-cloud-share.js?v=v17"></script>
   <script src="exchange-rate.js?v=v2"></script>
+  <script src="itinerary-print.js?v=v1"></script>
   <script src="media-uploader.js?v=v3"></script>
   <script src="workspace-memory.js?v=v2"></script>
-  <script src="app.js?v=v64"></script>
+  <script src="app.js?v=v65"></script>
   <script src="account-favorites.js?v=v12"></script>
   <script src="assistant.js?v=v9"></script>
 </body>

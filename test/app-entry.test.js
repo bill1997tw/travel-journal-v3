@@ -112,7 +112,7 @@ test("entry assets are responsive and included in the offline shell", () => {
   assert.match(entryStyles, /\.stats-bar\[hidden\]/);
   assert.match(entryStyles, /@media \(max-width: 480px\)/);
   assert.match(entryStyles, /@media \(prefers-reduced-motion: reduce\)/);
-  assert.match(workerSource, /voyage-book-shell-v116/);
+  assert.match(workerSource, /voyage-book-shell-v117/);
   assert.match(workerSource, /"\.\/app-entry\.js\?v=v42"/);
   assert.match(workerSource, /"\.\/app-entry\.css\?v=v35"/);
   assert.match(workerSource, /"\.\/exchange-rate\.js\?v=v2"/);
