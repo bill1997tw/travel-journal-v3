@@ -30,8 +30,12 @@ function production(env) {
   // Phase 3 trip/itinerary routes in production: separate, exact opt-in (owner approved 2026-12-20).
   // Writes stay behind the retention guard, website approval and per-call membership checks.
   const tripsEnabled=env.CONNECTOR_PROD_TRIPS==="enabled";
+  // Vercel Cron calls this deployment's own *.vercel.app host, not the production alias. That host is accepted
+  // for the secret-checked maintenance route only (see handler), and only when a scheduler secret exists.
+  const cronHost=maintenanceSecret && /^travel-journal-v3-[a-z0-9]+-[a-z0-9-]+\.vercel\.app$/.test(env.VERCEL_URL||"")
+    ? env.VERCEL_URL : undefined;
   return {origin,ref,dsn,pepper,publishable,requiredHost:LIVE_HOST,v1Enabled:false,v2Enabled:true,productionMode:true,
-    maintenanceSecret,retentionGuard:true,tripsEnabled};
+    maintenanceSecret,retentionGuard:true,tripsEnabled,cronHost};
 }
 function preview(env) {
   const {VERCEL_ENV, VERCEL_URL, VERCEL_PROJECT_ID, CONNECTOR_VERCEL_PROJECT_ID,

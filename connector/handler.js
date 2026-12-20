@@ -95,7 +95,7 @@ async function maintenance({transaction,maintenanceSecret,headers,method,url,req
 }
 
 function createHandler({transaction,verify,pepper,origin,v2Enabled=false,v1Enabled=true,requiredHost,productionMode=false,
-  maintenanceSecret,retentionGuard=productionMode,tripsEnabled=false}) {
+  maintenanceSecret,retentionGuard=productionMode,tripsEnabled=false,cronHost}) {
   return async function handle(req,res) {
     const requestId=randomUUID();
     res.setHeader("X-Request-Id",requestId);
@@ -111,7 +111,9 @@ function createHandler({transaction,verify,pepper,origin,v2Enabled=false,v1Enabl
     try {
       const {headers,method}=req;
       if (!req.socket?.encrypted && headers["x-forwarded-proto"]!=="https") return send(error(403,"HTTPS_REQUIRED"));
-      if (requiredHost && headers.host!==requiredHost) return send(missing());
+      // The deployment's own host (Vercel Cron) may reach the secret-checked maintenance route and nothing else.
+      const cronOnly=!!cronHost && !!requiredHost && headers.host===cronHost;
+      if (requiredHost && headers.host!==requiredHost && !cronOnly) return send(missing());
       const url = new URL(req.url,origin);
       // Vercel can preserve the public path while appending the rewrite query.
       // Never let a query choose a different public route.
@@ -128,6 +130,7 @@ function createHandler({transaction,verify,pepper,origin,v2Enabled=false,v1Enabl
       }
       if (url.origin!==origin || !/^\/api\/v[12]\//.test(url.pathname)) return send(missing());
       const path=url.pathname.slice(7);
+      if (cronOnly && (path!=="/maintenance" || !url.pathname.startsWith("/api/v2/"))) return send(missing());
       // The deployed :path* rewrite also injects "path" into the original URL.
       const captures=url.searchParams.getAll("path");
       if (captures.length) {
