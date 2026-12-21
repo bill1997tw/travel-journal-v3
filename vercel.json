@@ -6,7 +6,8 @@
   "functions": { "api/connector.js": { "includeFiles": "connector/supabase-root.crt" } },
   "rewrites": [
     { "source": "/api/v1/:path*", "destination": "/api/connector?__route=:path*" },
-    { "source": "/api/v2/:path*", "destination": "/api/connector?__route=v2/:path*" }
+    { "source": "/api/v2/:path*", "destination": "/api/connector?__route=v2/:path*" },
+    { "source": "/s/:token", "destination": "/api/share-preview?token=:token" }
   ],
   "crons": [
     {

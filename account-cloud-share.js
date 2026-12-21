@@ -788,7 +788,8 @@ function initOwnerShare(manager) {
         includeVouchers: vouchersInput.checked,
         includeDiary: diaryInput.checked
       });
-      linkInput.value = `${window.location.origin}${window.location.pathname}?share=${result.token}`;
+      // /s/<token> serves a link preview (title, dates, cover) for LINE, then opens /?share=<token>.
+      linkInput.value = `${window.location.origin}/s/${result.token}`;
       linkBox.style.display = "block";
       revokeButton.style.display = "inline-block";
       hasActiveShare = true;
