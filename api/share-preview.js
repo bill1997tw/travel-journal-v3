@@ -3,9 +3,12 @@
 // /s/<token> → a tiny page with Open Graph tags so a shared link shows the
 // trip title, dates and cover when pasted into LINE, then forwards the browser
 // to the normal guest reader at /?share=<token>.
-// Only data the guest reader already shows (title, location, dates) plus the
-// cover is used. Invalid, revoked or expired tokens get the generic site card.
-const { loadShareContext, guestMediaUrl, SHARE_TOKEN_PATTERN } = require("./_guest-share-access");
+// It reads the trip through the same public RPC the guest reader uses
+// (get_trip_by_guest_readonly_token, publishable key), so it can only show what
+// the share already shows: title, location and dates. Invalid, revoked or
+// expired tokens and any failure get the generic site card.
+const SHARE_TOKEN_PATTERN = /^[0-9a-f]{64}$/;
+const PUBLIC_KEY_PATTERN = /^(sb_publishable_[A-Za-z0-9_-]{10,200}|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
 
 const SITE_TITLE = "悠遊小本本 Voyage Book";
 const SITE_DESCRIPTION = "您的專屬旅行規劃與分帳管家：行程、帳本、行李清單一次搞定。";
@@ -30,9 +33,8 @@ function requestOrigin(req) {
   return `${local ? "http" : "https"}://${host}`;
 }
 
-function coverImageUrl(source, token, origin) {
+function coverImageUrl(source, origin) {
   const value = String(source || "").trim();
-  if (value.startsWith("storage://")) return `${origin}${guestMediaUrl(token, "trip:cover")}`;
   if (/^assets\/[a-z0-9._-]+\.(png|jpe?g|webp)$/i.test(value)) return `${origin}/${value}`;
   try {
     const url = new URL(value);
@@ -88,6 +90,44 @@ function renderPage({ title, description, image, url, target }) {
 </html>`;
 }
 
+function normalizeUrl(value) {
+  return String(value || "").trim().replace(/\/+$/, "");
+}
+
+// The publishable key is public (it ships in supabase-config.js). Read it from
+// this environment's own production site and only trust it when its Supabase
+// URL matches this function's SUPABASE_URL. Other environments use
+// SUPABASE_PUBLISHABLE_KEY when set, otherwise the generic card.
+async function resolvePublicConfig(env, fetchImpl) {
+  const supabaseUrl = normalizeUrl(env.SUPABASE_URL);
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(supabaseUrl)) return null;
+  const explicitKey = String(env.SUPABASE_PUBLISHABLE_KEY || "").trim();
+  if (PUBLIC_KEY_PATTERN.test(explicitKey)) return { supabaseUrl, key: explicitKey };
+  const host = String(env.VERCEL_PROJECT_PRODUCTION_URL || "").trim();
+  if (env.VERCEL_ENV !== "production" || !/^[a-z0-9.-]+$/i.test(host)) return null;
+  const response = await fetchImpl(`https://${host}/supabase-config.js`, { headers: { Accept: "application/javascript" } });
+  if (!response.ok) return null;
+  const text = await response.text();
+  const url = normalizeUrl(text.match(/\burl:\s*"([^"]+)"/)?.[1]);
+  const key = text.match(/\b(?:publishableKey|anonKey):\s*"([^"]+)"/)?.[1] || "";
+  if (url !== supabaseUrl || !PUBLIC_KEY_PATTERN.test(key)) return null;
+  return { supabaseUrl, key };
+}
+
+async function loadSharedTrip(token, options = {}) {
+  const fetchImpl = options.fetchImpl || fetch;
+  const config = options.publicConfig || await resolvePublicConfig(options.env || process.env, fetchImpl);
+  if (!config) return null;
+  const response = await fetchImpl(`${config.supabaseUrl}/rest/v1/rpc/get_trip_by_guest_readonly_token`, {
+    method: "POST",
+    headers: { apikey: config.key, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ raw_token: token })
+  });
+  if (!response.ok) return null;
+  const data = await response.json().catch(() => null);
+  return data?.ok === true && data.trip && typeof data.trip === "object" ? data.trip : null;
+}
+
 async function buildPreview(token, origin, options = {}) {
   const valid = SHARE_TOKEN_PATTERN.test(token);
   const target = valid ? `${origin}/?share=${token}` : `${origin}/`;
@@ -100,13 +140,12 @@ async function buildPreview(token, origin, options = {}) {
   };
   if (!valid) return generic;
   try {
-    const context = await loadShareContext(token, options);
-    if (!context.ok) return generic;
-    const trip = context.sourceTrip;
+    const trip = await loadSharedTrip(token, options);
+    if (!trip) return generic;
     return {
       title: `${clip(trip.title, 60) || "旅程分享"}｜${SITE_TITLE}`,
       description: describeTrip(trip),
-      image: coverImageUrl(trip.image, token, origin),
+      image: coverImageUrl(trip.image, origin),
       url: `${origin}/s/${token}`,
       target
     };
