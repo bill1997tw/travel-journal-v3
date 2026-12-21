@@ -19,6 +19,7 @@
     "voyage_quick_notes",
     "voyage_itinerary_history",
     "voyage_known_places",
+    "voyage_packing_templates_v1",
     "voyage_last_mobile_trip_id",
     "voyage_last_local_edit_at",
     "voyage_cloud_latest_backup_key"

@@ -1813,6 +1813,31 @@ body[data-current-view="workspace"] main {
   transition: width 0.45s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+.daily-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-block: 0.65rem;
+}
+
+.daily-action-row .btn,
+#ws-add-expense-btn,
+.expense-quick-save {
+  min-height: 44px;
+}
+
+.expense-form-quick .expense-amount-group { order: -1; }
+.expense-quick-save:not([hidden]) { margin-top: 0.5rem; width: 100%; }
+#exp-price { min-width: 0; min-height: 44px; font-size: 1rem; }
+
+.packing-template-form input {
+  flex: 1 1 9rem;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+}
+
 .packing-category-toolbar {
   display: flex;
   gap: 0.75rem;
@@ -7644,3 +7669,4 @@ html[data-travel-style]:not([data-travel-style="classic"]) .appearance-heading h
 #favorite-connector-open { min-height:44px; min-width:44px; }
 .account-cloud-link-form { display:grid; gap:.5rem; margin-block:.75rem; }
 .account-cloud-invite-link:not([hidden]) { display:grid; gap:.5rem; }
+.ws-time-card-map-btn { min-height: 44px; display: inline-flex; align-items: center; max-width: 100%; }

@@ -1177,7 +1177,8 @@ function setupEventListeners() {
   tUploadZone.addEventListener("click", () => tFileInput.click());
   tFileInput.addEventListener("change", (e) => {
     const file = e.target.files[0];
-    if (file) handleImageUpload(file, "t-image-base64", "t-upload-preview", "t-upload-text");
+    if (file) updateTripCover(file, "file");
+    e.target.value = "";
   });
 
   // 旅程 Form 提交
@@ -1243,8 +1244,8 @@ function setupEventListeners() {
   window.VoyageMedia?.bindMediaInput?.({
     zone: tUploadZone,
     fileInput: tFileInput,
-    onFile: file => handleImageUpload(file, "t-image-base64", "t-upload-preview", "t-upload-text"),
-    onUrl: url => importImageUrlIntoField(url, "t-image-base64", "t-upload-preview", "t-upload-text")
+    onFile: updateTripCover,
+    onUrl: url => updateTripCover(url, "url")
   });
 
   document.getElementById("guides-add-btn").addEventListener("click", () => openGuideModal());
@@ -1334,6 +1335,7 @@ function setupEventListeners() {
   // 行前清單 checklist 增刪與代辦
   document.getElementById("todo-add-btn").addEventListener("click", handleTodoAdd);
   document.getElementById("wish-add-btn").addEventListener("click", handleWishAdd);
+  document.getElementById("packing-template-form").addEventListener("submit", savePackingTemplate);
   const luggageCategoryBtn = document.getElementById("luggage-add-category-btn");
   const luggageCategoryInput = document.getElementById("luggage-new-category");
   if (luggageCategoryBtn && luggageCategoryInput) {
@@ -1350,6 +1352,9 @@ function setupEventListeners() {
   document.getElementById("ws-add-expense-btn").addEventListener("click", () => openExpenseModal());
   document.getElementById("expense-modal-close").addEventListener("click", closeExpenseModal);
   document.getElementById("expense-modal-cancel").addEventListener("click", closeExpenseModal);
+  document.querySelectorAll("[data-quick-expense]").forEach(button => {
+    button.addEventListener("click", () => openExpenseModal(null, button.dataset.quickExpense));
+  });
   document.getElementById("expense-form").addEventListener("submit", handleExpenseSubmit);
 
   // 同行代墊
@@ -2177,8 +2182,8 @@ function canEditActiveTrip() {
   return role === "owner" || role === "editor";
 }
 
-function getActiveMediaCloudContext() {
-  const trip = trips.find(item => item.id === activeTripId);
+function getActiveMediaCloudContext(tripId = activeTripId) {
+  const trip = trips.find(item => item.id === tripId);
   const cloudTripId = window.VoyageTripIdentity?.getCloudTripId?.(trip) || "";
   const accountCloud = window.voyageAccountCloud;
   const session = accountCloud?.getSession?.();
@@ -2646,6 +2651,7 @@ function renderOverviewBoard(trip) {
               <span class="ws-copy-badge">複製</span>
             </div>
           ` : ''}
+          ${scheduleNavigationMarkup(trip, item)}
         `;
 
         itemsContainer.appendChild(cardEl);
@@ -3138,6 +3144,22 @@ function renderWorkspaceItinerary() {
 }
 
 // 獨立單日時間軸渲染函數 (100% 同步 activeItineraryDay)
+function schedulePlaceCandidates(trip) {
+  return [...(trip.alternativeSpots?.sights || []), ...(trip.alternativeSpots?.restaurants || [])
+    .map(spot=>({...spot,lookupName:spot.subtype})),
+  ...(trip.itinerary?.days || []).flatMap(day=>day.items || [])];
+}
+
+function scheduleNavigationMarkup(trip, item) {
+  const map = window.VoyageDailyTools?.scheduleNavigation(item, trip.location, schedulePlaceCandidates(trip));
+  if (!map) return "";
+  const original = window.VoyageMedia?.safeWebUrl(item.mapsUrl);
+  return `<a href="${escapeHTML(map.url)}" target="_blank" rel="noopener noreferrer" class="ws-time-card-map-btn">
+    ${map.provider === "NAVER" ? "開啟 NAVER 地圖" : "Google 路線"}</a>` +
+    (original && original !== map.url
+      ? `<a href="${escapeHTML(original)}" target="_blank" rel="noopener noreferrer" class="ws-time-card-map-btn">原地圖連結</a>` : "");
+}
+
 function renderSingleDayTimeline(trip, dayNum) {
   const iti = trip.itinerary;
   const timelineContainer = document.getElementById("ws-schedule-timeline");
@@ -3273,13 +3295,7 @@ function renderSingleDayTimeline(trip, dayNum) {
           </div>
         `;
       }
-      if (item.mapsUrl) {
-        metaHtml += `
-          <a href="${escapeHTML(item.mapsUrl)}" target="_blank" class="ws-time-card-map-btn">
-            🗺️ 導航地圖
-          </a>
-        `;
-      }
+      metaHtml += scheduleNavigationMarkup(trip, item);
 
       itemEl.innerHTML = `
         <button type="button" class="ws-time-label ws-inline-time-trigger" onclick="openInlineScheduleTimeEditor(event, '${escapeHTML(item.id)}')" title="直接修改時間">
@@ -3556,7 +3572,8 @@ function handleScheduleSubmit(e) {
   const content = document.getElementById("s-content").value.trim();
   const highlight = document.getElementById("s-highlight").checked;
   const mapsUrl = document.getElementById("s-maps-url").value.trim();
-  const address = document.getElementById("s-address").value.trim();
+  const address = document.getElementById("s-address").value.trim() ||
+    window.VoyageDailyTools?.findScheduleAddress({title}, schedulePlaceCandidates(trip)) || "";
   const rating = document.getElementById("s-rating").value.trim();
   const hours = document.getElementById("s-hours").value.trim();
   const timeType = window.VoyageItineraryTime?.normalizeTimeType(
@@ -4402,14 +4419,91 @@ function handleRouteImportSubmit(e) {
 
 
 // ==================== WORKSPACE B: 行李與待辦清單 ====================
+const PACKING_TEMPLATES_KEY = "voyage_packing_templates_v1";
+
+function readPackingTemplates() {
+  try {
+    const templates = JSON.parse(localStorage.getItem(PACKING_TEMPLATES_KEY) || "[]");
+    return Array.isArray(templates)
+      ? templates.filter(template => template && typeof template.name === "string" && Array.isArray(template.items))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function renderPackingTemplates(trip) {
+  const actions = document.getElementById("packing-template-actions");
+  const form = document.getElementById("packing-template-form");
+  const heading = document.createElement("span");
+  heading.textContent = "套用範本";
+  actions.replaceChildren(heading);
+  form.querySelector("button").disabled = !trip.packingList.length;
+  const canEdit = canEditActiveTrip();
+  for (const template of [...window.VoyageDailyTools.packingTemplates, ...readPackingTemplates()]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn btn-secondary";
+    button.textContent = template.name;
+    button.disabled = !canEdit;
+    button.addEventListener("click", () => {
+      if (trip.id !== activeTripId || !canEditActiveTrip()) return;
+      const added = window.VoyageDailyTools.appendPackingTemplate(trip.packingList, template.items);
+      if (!added.length) {
+        showToast("這個範本的項目已在清單裡。", "success");
+        return;
+      }
+      const original = trip.packingList;
+      trip.packingList = [...original, ...added];
+      try {
+        persistTrips();
+      } catch {
+        trip.packingList = original;
+        showToast("裝置空間不足，這次沒有套用範本。", "error");
+        return;
+      }
+      renderWorkspaceChecklists();
+      showToast(`已加入 ${added.length} 個行李項目。`, "success");
+    });
+    actions.append(button);
+  }
+}
+
+function savePackingTemplate(event) {
+  event.preventDefault();
+  const trip = trips.find(item => item.id === activeTripId);
+  const input = document.getElementById("packing-template-name");
+  const name = input.value.trim();
+  const items = window.VoyageDailyTools.packingTemplateItems(trip?.packingList || []);
+  if (!name || !items.length) {
+    showToast("請輸入範本名稱並加入至少一個行李項目。", "error");
+    return;
+  }
+  const templates = readPackingTemplates();
+  if ([...window.VoyageDailyTools.packingTemplates, ...templates].some(template => template.name === name)) {
+    showToast("已有同名範本，請換個名稱。", "error");
+    return;
+  }
+  try {
+    localStorage.setItem(PACKING_TEMPLATES_KEY, JSON.stringify([...templates, {name, items}]));
+  } catch {
+    showToast("裝置空間不足，無法儲存範本。", "error");
+    return;
+  }
+  input.value = "";
+  renderPackingTemplates(trip);
+  showToast("行李範本已儲存在這台裝置。", "success");
+}
+
 function renderWorkspaceChecklists() {
   const trip = trips.find(t => t.id === activeTripId);
   if (!trip) return;
 
   // 1. 行前行李清單
-  const luggageList = trip.packingList || [];
   const categoryOrder = ensurePackingCategoryState(trip);
-  const totalLug = luggageList.length;
+  const luggageList = trip.packingList;
+  renderPackingTemplates(trip);
+  const totalLug = trip.packingList.length;
   const checkedLug = luggageList.filter(item => item.checked).length;
   const lugPct = totalLug > 0 ? (checkedLug / totalLug) * 100 : 0;
 
@@ -5096,7 +5190,7 @@ window.convertPendingExpenses = function() {
 };
 
 // 記帳 CRUD
-function openExpenseModal(itemId = null) {
+function openExpenseModal(itemId = null, quickCategory = "") {
   const modal = document.getElementById("expense-modal");
   const form = document.getElementById("expense-form");
   const title = document.getElementById("expense-modal-title");
@@ -5176,7 +5270,17 @@ function openExpenseModal(itemId = null) {
   reference.hidden = !expenseId;
   reference.open = false;
   document.getElementById("expense-reference-id").textContent = expenseId;
+  form.classList.toggle("expense-form-quick", Boolean(quickCategory));
+  form.querySelector(".expense-quick-save").hidden = !quickCategory;
+  if (quickCategory) {
+    title.textContent = `快速記帳 · ${quickCategory}`;
+    document.getElementById("exp-category").value = quickCategory;
+    document.getElementById("exp-name").value = quickCategory;
+    if (select.querySelector(`option[value="${activeItineraryDay}"]`)) select.value = activeItineraryDay;
+  }
+  onExpenseCurrencyOrAmountChange();
   modal.classList.add("active");
+  if (quickCategory) document.getElementById("exp-price").focus();
 }
 
 function closeExpenseModal() {
@@ -6888,7 +6992,33 @@ function renderTripMemberInputs(count, existingNames = []) {
   }
 }
 
+let tripCoverRequest = null;
+
+async function updateTripCover(source, sourceType) {
+  const request = Symbol();
+  tripCoverRequest = request;
+  const status = document.getElementById("t-cover-status");
+  status.textContent = "正在裁切並壓縮封面…";
+  const targetId = document.getElementById("trip-form-id").value;
+  const options = { ...getActiveMediaCloudContext(targetId), tripCover: true, sourceType };
+  try {
+    const result = sourceType === "url"
+      ? await window.VoyageMedia.importImageUrl(source, options)
+      : await window.VoyageMedia.processImageFile(source, options);
+    if (tripCoverRequest !== request) return;
+    applyMediaReference(result.reference, "t-image-base64", "t-upload-preview", "t-upload-text");
+    status.textContent = `已裁切並壓縮為 ${Math.ceil(result.blob.size / 1024)} KB。`;
+  } catch (error) {
+    if (tripCoverRequest !== request) return;
+    status.textContent = `${error?.message || "封面處理失敗。"}原封面已保留。`;
+  } finally {
+    if (tripCoverRequest === request) tripCoverRequest = null;
+  }
+}
+
 function openTripEditorModal(tripId = null, {quick = false} = {}) {
+  tripCoverRequest = null;
+  document.getElementById("t-cover-status").textContent = "";
   const modal = document.getElementById("trip-editor-modal");
   delete modal.dataset.openImporter;
   const form = document.getElementById("trip-form");
@@ -6957,6 +7087,7 @@ function openTripEditorModal(tripId = null, {quick = false} = {}) {
 }
 
 function closeTripEditorModal() {
+  tripCoverRequest = null;
   const modal = document.getElementById("trip-editor-modal");
   delete modal.dataset.openImporter;
   modal.classList.remove("active");
@@ -6964,6 +7095,10 @@ function closeTripEditorModal() {
 
 function handleTripSubmit(e) {
   e.preventDefault();
+  if (tripCoverRequest) {
+    showToast("封面還在處理，完成後就可以儲存旅程。", "error");
+    return;
+  }
 
   const id = document.getElementById("trip-form-id").value;
   const openImporter = !id && document.getElementById("trip-editor-modal").dataset.openImporter === "true";
@@ -7009,6 +7144,8 @@ function handleTripSubmit(e) {
     console.error(e);
   }
 
+  const originalTrips = [...trips];
+  const originalActiveTrip = activeTripId;
   if (id) {
     // 修改旅程基本資料
     const idx = trips.findIndex(t => t.id === id);
@@ -7018,7 +7155,7 @@ function handleTripSubmit(e) {
         title, location, date, duration, travelers, members: memberNames, luggage, rental, hotel, continent, dateRange,
         image: image || trips[idx].image
       };
-      showToast("旅程基本設定已更新！", "success");
+
     }
   } else {
     // 新增旅程
@@ -7057,10 +7194,19 @@ function handleTripSubmit(e) {
     };
     trips.unshift(newTrip);
     if (openImporter || quick) activeTripId = newTrip.id;
-    showToast(quick ? "第一趟旅程建好了！可以先新增第一個景點。" : "成功建立新旅程！立即開啟小本本規劃吧！", "success");
   }
 
-  persistTrips();
+  try {
+    persistTrips();
+  } catch {
+    trips = originalTrips;
+    activeTripId = originalActiveTrip;
+    showToast("裝置空間不足，旅程尚未儲存。表單內容已保留。", "error");
+    return;
+  }
+  const savedMessage = id ? "旅程基本設定已更新！"
+    : quick ? "第一趟旅程建好了！可以先新增第一個景點。" : "成功建立新旅程！立即開啟小本本規劃吧！";
+  showToast(savedMessage, "success");
   closeTripEditorModal();
   renderTripsList();
   renderDashboard();

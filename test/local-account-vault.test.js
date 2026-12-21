@@ -57,6 +57,7 @@ test("first upgrade assigns existing local data to the current signed-in account
 test("account switching hides private local trips and restores them on return", () => {
   const storage = storageFixture({
     voyage_trips: JSON.stringify([{ id: "owner-a-trip" }]),
+    voyage_packing_templates_v1: JSON.stringify([{ name: "owner-a-packing", items: [] }]),
     voyage_cloud_backup_a: JSON.stringify([{ id: "backup-a" }])
   });
   const scopeA = accountScope(USER_A);
@@ -66,11 +67,13 @@ test("account switching hides private local trips and restores them on return", 
 
   assert.equal(storage.getItem("voyage_trips"), null);
   assert.equal(storage.getItem("voyage_cloud_backup_a"), null);
+  assert.equal(storage.getItem("voyage_packing_templates_v1"), null);
   storage.setItem("voyage_trips", JSON.stringify([{ id: "owner-b-trip" }]));
 
   switchScope(storage, scopeA);
   assert.equal(JSON.parse(storage.getItem("voyage_trips"))[0].id, "owner-a-trip");
   assert.equal(JSON.parse(storage.getItem("voyage_cloud_backup_a"))[0].id, "backup-a");
+  assert.equal(JSON.parse(storage.getItem("voyage_packing_templates_v1"))[0].name, "owner-a-packing");
 
   switchScope(storage, scopeB);
   assert.equal(JSON.parse(storage.getItem("voyage_trips"))[0].id, "owner-b-trip");

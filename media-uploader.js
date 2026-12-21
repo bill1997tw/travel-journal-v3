@@ -125,7 +125,42 @@
     });
   }
 
+  async function prepareTripCover(file) {
+    await validateImageBlob(file, { maxBytes: 32 * 1024 * 1024 });
+    const source = URL.createObjectURL(file);
+    try {
+      const image = await loadImage(source);
+      const width = image.naturalWidth;
+      const height = image.naturalHeight;
+      const aspect = 16 / 9;
+      const cropWidth = Math.min(width, height * aspect);
+      const cropHeight = cropWidth / aspect;
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("瀏覽器無法處理封面。");
+      const mimeType = "image/jpeg";
+      for (const [maxWidth, quality] of [[1280, 0.82], [1280, 0.65], [1024, 0.6], [768, 0.52], [512, 0.48]]) {
+        canvas.width = Math.max(1, Math.min(maxWidth, Math.floor(cropWidth)));
+        canvas.height = Math.max(1, Math.round(canvas.width / aspect));
+        context.fillStyle = "#fff";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, (width - cropWidth) / 2, (height - cropHeight) / 2,
+          cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise((resolve, reject) => {
+          canvas.toBlob(result => result ? resolve(result) : reject(new Error("封面壓縮失敗。")), mimeType, quality);
+        });
+        if (blob.size <= 240 * 1024) {
+          return { blob, mimeType, width: canvas.width, height: canvas.height };
+        }
+      }
+      throw new Error("封面壓縮後仍過大，請換一張照片。");
+    } finally {
+      URL.revokeObjectURL(source);
+    }
+  }
+
   async function prepareImageBlob(file, options = {}) {
+    if (options.tripCover) return prepareTripCover(file);
     await validateImageBlob(file, options);
     const sourceUrl = await readBlobAsDataUrl(file);
     const image = await loadImage(sourceUrl);

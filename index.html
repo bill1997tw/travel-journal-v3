@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>悠遊小本本 Voyage Book | 您的專屬旅行規劃與分帳管家</title>
   <meta name="description" content="悠遊小本本是一個為自助旅行與重機愛好者設計的精美企劃工具，包含詳細日程、景點與餐廳備案庫、行李打包清單、多人費用代墊分帳以及回憶日記。">
-  <link rel="stylesheet" href="index.css?v=v58">
+  <link rel="stylesheet" href="index.css?v=v59">
   <link rel="stylesheet" href="cloud-sync.css?v=v40">
   <link rel="stylesheet" href="app-entry.css?v=v35">
   <link rel="stylesheet" href="assistant.css?v=v1">
@@ -720,6 +720,11 @@
                   <div class="packing-progress-bar">
                     <div class="packing-progress-fill" id="luggage-progress-bar" style="width:0%;"></div>
                   </div>
+                  <div class="daily-action-row" role="group" aria-label="行李清單範本" id="packing-template-actions"></div>
+                  <form class="daily-action-row packing-template-form" id="packing-template-form">
+                    <input type="text" class="form-input" id="packing-template-name" aria-label="範本名稱" placeholder="自訂範本名稱" maxlength="32" required>
+                    <button type="submit" class="btn btn-secondary">另存為範本</button>
+                  </form>
                   <div class="packing-category-toolbar">
                     <input type="text" id="luggage-new-category" class="packing-category-input" placeholder="新增大分類，例如：電子配件、衣物、其他">
                     <button class="btn btn-secondary" id="luggage-add-category-btn" style="padding:0.55rem 1rem;">新增分類</button>
@@ -815,6 +820,14 @@
                   </select>
                   <button class="btn btn-primary" id="ws-add-expense-btn" style="font-size:0.8rem; padding:0.45rem 0.8rem; margin:0;">➕ 新增支出</button>
                 </div>
+              </div>
+              <div class="daily-action-row" role="group" aria-label="快速記帳">
+                <span>快速記帳</span>
+                <button type="button" class="btn btn-secondary" data-quick-expense="餐飲">餐飲</button>
+                <button type="button" class="btn btn-secondary" data-quick-expense="交通">交通</button>
+                <button type="button" class="btn btn-secondary" data-quick-expense="購物">購物</button>
+                <button type="button" class="btn btn-secondary" data-quick-expense="景點">景點</button>
+                <button type="button" class="btn btn-secondary" data-quick-expense="住宿">住宿</button>
               </div>
               <div style="overflow-x: auto; margin-top:0.5rem;" class="table-container">
                 <table class="excel-table" id="ws-expense-table">
@@ -1467,11 +1480,12 @@
           <div class="form-group form-group-full trip-editor-extra">
             <label>上傳旅程封面照片</label>
             <div class="image-upload-zone" id="t-upload-zone">
-              <span id="t-upload-text">點擊或拖曳封面相片至此...</span>
+              <span id="t-upload-text">選擇或拖曳照片，自動裁成 16:9 封面</span>
               <img class="image-upload-preview" id="t-upload-preview" alt="封面預覽">
               <input type="file" id="t-image-file" accept="image/*" style="display:none;">
               <input type="hidden" id="t-image-base64">
             </div>
+            <p id="t-cover-status" role="status"></p>
           </div>
         </div>
         <div style="display:flex; justify-content:flex-end; gap:1rem; border-top:1px solid var(--border-color); padding-top:1.5rem; margin-top:1rem;">
@@ -1776,7 +1790,7 @@
               <option value="雜支">🌀 雜支/其他</option>
             </select>
           </div>
-          <div class="form-group">
+          <div class="form-group expense-amount-group">
             <label for="exp-price">消費金額與幣別 *</label>
             <div style="display: flex; gap: 0.5rem;">
               <select id="exp-currency" class="form-select" style="width: 125px; font-weight: 600;" onchange="onExpenseCurrencyOrAmountChange()">
@@ -1790,8 +1804,9 @@
                 <option value="HKD">港幣 HKD 🇭🇰</option>
                 <option value="GBP">英鎊 GBP 🇬🇧</option>
               </select>
-              <input type="number" inputmode="decimal" step="any" class="form-input" id="exp-price" min="0" placeholder="金額，例如：5400" required oninput="onExpenseCurrencyOrAmountChange()" style="flex: 1;">
+              <input type="number" inputmode="decimal" step="any" class="form-input" id="exp-price" enterkeyhint="done" min="0" placeholder="金額，例如：5400" required oninput="onExpenseCurrencyOrAmountChange()" style="flex: 1;">
             </div>
+            <button type="submit" class="btn btn-primary expense-quick-save" hidden>儲存這筆</button>
             <div id="exp-price-calc-hint" style="font-size: 0.78rem; color: var(--accent-color); margin-top: 0.35rem; display: none; font-weight: 600; background: var(--accent-light); padding: 0.3rem 0.6rem; border-radius: 6px;"></div>
           </div>
           <div class="form-group">
@@ -2565,7 +2580,7 @@
   <script src="app-entry.js?v=v42"></script>
   <script src="mobile-viewport.js?v=v4"></script>
   <script src="trip-identity.js?v=v1"></script>
-  <script src="local-account-vault.js?v=v2"></script>
+  <script src="local-account-vault.js?v=v3"></script>
   <script src="cloud-sync.js?v=v51"></script>
   <script src="tag-chips.js?v=v1"></script>
   <script src="itinerary-time.js?v=v1"></script>
@@ -2575,9 +2590,10 @@
   <script src="sample-trip.js?v=v1"></script>
   <script src="appearance-sync.js?v=v1"></script>
   <script src="trip-backup.js?v=v1"></script>
-  <script src="media-uploader.js?v=v3"></script>
+  <script src="media-uploader.js?v=v4"></script>
+  <script src="daily-tools.js?v=v1"></script>
   <script src="workspace-memory.js?v=v2"></script>
-  <script src="app.js?v=v66"></script>
+  <script src="app.js?v=v67"></script>
   <script src="account-favorites.js?v=v12"></script>
   <script src="assistant.js?v=v9"></script>
 </body>
