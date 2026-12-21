@@ -347,6 +347,7 @@
           </button>
           <button type="button" class="btn btn-secondary" id="trips-import-btn">匯入行程 JSON</button>
           <button type="button" class="btn btn-secondary" id="trips-sample-btn" onclick="loadSampleTrip()" title="載入虛構的範例旅程，只存在這台裝置，可一鍵清除">🧭 範例旅程</button>
+          <button type="button" class="btn btn-secondary" id="trips-restore-backup-btn" onclick="startTripBackupRestore()" title="匯入「匯出旅程備份」的 JSON，匯入前會先預覽，不會覆蓋現有旅程">💾 從備份還原</button>
         </div>
 
         <!-- 旅程網格清單 -->
@@ -374,6 +375,7 @@
               <button type="button" data-open-appearance>帳號設定</button>
               <button type="button" id="mobile-ws-share-trip-btn" data-mobile-workspace-action="share">🔗 免登入唯讀分享</button>
               <button type="button" data-mobile-workspace-action="print">🖨️ 列印／存成 PDF 行程表</button>
+              <button type="button" data-mobile-workspace-action="backup">💾 匯出旅程備份 JSON</button>
               <button type="button" class="danger" data-mobile-workspace-action="delete">🗑️ 刪除當前旅程</button>
             </div>
           </details>
@@ -432,6 +434,9 @@
               </button>
               <button class="btn btn-secondary" id="ws-print-trip-btn" onclick="printActiveItinerary()" style="width:100%; font-size:0.85rem; padding:0.5rem;" title="只含行程，不含帳目、付款與票券連結">
                 🖨️ 列印／存成 PDF 行程表
+              </button>
+              <button class="btn btn-secondary" id="ws-backup-trip-btn" onclick="exportActiveTripBackup()" style="width:100%; font-size:0.85rem; padding:0.5rem;" title="整趟旅程（含帳目與付款資訊）存成 JSON，可用「從備份還原」匯回">
+                💾 匯出旅程備份 JSON
               </button>
               <button class="btn btn-secondary" id="ws-delete-current-trip-btn" onclick="deleteTrip(activeTripId)" style="width:100%; font-size:0.8rem; padding:0.45rem; color:var(--danger); border-color:rgba(169, 74, 66, 0.2);" title="刪除當前整趟旅程">
                 🗑️ 刪除當前旅程
@@ -2569,6 +2574,7 @@
   <script src="itinerary-print.js?v=v1"></script>
   <script src="sample-trip.js?v=v1"></script>
   <script src="appearance-sync.js?v=v1"></script>
+  <script src="trip-backup.js?v=v1"></script>
   <script src="media-uploader.js?v=v3"></script>
   <script src="workspace-memory.js?v=v2"></script>
   <script src="app.js?v=v66"></script>

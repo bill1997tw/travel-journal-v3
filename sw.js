@@ -25,6 +25,7 @@ const APP_SHELL = [
   "./itinerary-print.js?v=v1",
   "./sample-trip.js?v=v1",
   "./appearance-sync.js?v=v1",
+  "./trip-backup.js?v=v1",
   "./supabase-config.js",
   "./manifest.webmanifest",
   "./assets/app-icon.svg",

@@ -1228,6 +1228,8 @@ function setupEventListeners() {
       document.getElementById("ws-share-trip-btn")?.click();
     } else if (action === "print") {
       printActiveItinerary();
+    } else if (action === "backup") {
+      exportActiveTripBackup();
     } else if (action === "delete") {
       document.getElementById("ws-delete-current-trip-btn")?.click();
     }
@@ -2028,6 +2030,88 @@ window.clearSampleTrips = function() {
   renderDashboard();
   showToast(`已清除 ${result.removed} 個範例旅程。`, "info");
 };
+
+// --- 旅程備份：匯出整趟旅程 JSON；匯入前預覽，永遠新增一趟本機旅程，不覆蓋 ---
+window.exportActiveTripBackup = function() {
+  const api = window.VoyageTripBackup;
+  const trip = trips.find(t => t.id === activeTripId);
+  if (!api || !trip) return;
+  const now = new Date();
+  const blob = new Blob([JSON.stringify(api.createBackup(trip, now), null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = api.backupFileName(trip, now);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast("已匯出旅程備份。檔案含帳目與付款資訊，請自行妥善保管。", "success");
+};
+
+window.startTripBackupRestore = function() {
+  let input = document.getElementById("trip-backup-file-input");
+  if (!input) {
+    input = document.createElement("input");
+    input.type = "file";
+    input.id = "trip-backup-file-input";
+    input.accept = "application/json,.json";
+    input.hidden = true;
+    input.addEventListener("change", () => {
+      const file = input.files?.[0];
+      input.value = "";
+      if (file) restoreTripBackupFile(file);
+    });
+    document.body.appendChild(input);
+  }
+  input.click();
+};
+
+async function restoreTripBackupFile(file) {
+  const api = window.VoyageTripBackup;
+  if (!api) return;
+  if (file.size > api.MAX_BYTES) {
+    showToast(api.ERROR_MESSAGES.too_large, "error");
+    return;
+  }
+  const parsed = api.parseBackup(await file.text());
+  if (!parsed.ok) {
+    showToast(api.ERROR_MESSAGES[parsed.error] || "無法讀取備份檔。", "error");
+    return;
+  }
+  const s = parsed.summary;
+  const sameTitle = trips.some(t => String(t.title || "").trim() === s.title.trim());
+  const preview = [
+    "匯入前預覽：",
+    `旅程：${s.title}${s.location ? `（${s.location}）` : ""}`,
+    s.dates ? `日期：${s.dates}` : null,
+    `行程：${s.days} 天、${s.items} 個項目`,
+    `記帳：${s.expenses} 筆，代墊：${s.advances} 筆`,
+    `票券：${s.vouchers} 張，攻略：${s.guides} 篇，清單：${s.checklist} 項`,
+    "",
+    sameTitle
+      ? "已有同名旅程：會另存成「（匯入）」副本，原旅程不會被覆蓋。"
+      : "會新增為一趟新的本機旅程，現有旅程都不會被修改。",
+    "確定匯入？"
+  ].filter(line => line !== null).join("\n");
+  if (!confirm(preview)) return;
+  const result = api.importBackupTrip(trips, parsed.trip, {
+    randomUuid: () => window.VoyageTripIdentity?.createClientTripUuid?.() || globalThis.crypto?.randomUUID?.()
+  });
+  const previous = trips;
+  trips = result.trips;
+  try {
+    persistTrips({ scheduleCloudSave: false });
+  } catch (error) {
+    trips = previous;
+    showToast("裝置空間不足，備份沒有匯入；現有旅程未受影響。", "error");
+    return;
+  }
+  renderTripsList();
+  renderDashboard();
+  enterWorkspace(result.trip.id);
+  showToast(`已從備份還原「${result.trip.title}」（本機旅程）。`, "success");
+}
 
 function renderSampleTripBanner() {
   let banner = document.getElementById("ws-sample-banner");
