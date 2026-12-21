@@ -237,13 +237,45 @@
     }, 100);
   }
 
+  // 外觀跨裝置同步：帳號外觀存在 Auth user_metadata，訪客維持本機（appearance-sync.js）。
+  function syncAccountAppearance() {
+    const sync = window.voyageAppearanceSync;
+    if (!sync || state.ledgerTestMode) return;
+    if (state.session?.user?.id) sync.signedIn(state.session.user);
+    else sync.signedOut();
+  }
+
+  async function refreshAccountAppearance() {
+    const sync = window.voyageAppearanceSync;
+    if (!sync || state.ledgerTestMode || !state.session?.user?.id || !state.client) return;
+    try {
+      const { data, error } = await state.client.auth.getUser();
+      if (error || !data?.user || data.user.id !== state.session?.user?.id) return;
+      sync.signedIn(data.user);
+    } catch {
+      // Offline: keep the current look.
+    }
+  }
+
+  async function saveAccountAppearance(appearance) {
+    if (!state.session?.user?.id || state.ledgerTestMode || !state.client) throw new Error("not_signed_in");
+    const { error } = await state.client.auth.updateUser({ data: { voyage_appearance: appearance } });
+    if (error) throw error;
+  }
+
   function startForegroundSyncChecks() {
     if (!foregroundSyncListenersStarted) {
       foregroundSyncListenersStarted = true;
       document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") requestForegroundSync("visibility");
+        if (document.visibilityState === "visible") {
+          requestForegroundSync("visibility");
+          refreshAccountAppearance();
+        }
       });
-      window.addEventListener("focus", () => requestForegroundSync("focus"));
+      window.addEventListener("focus", () => {
+        requestForegroundSync("focus");
+        refreshAccountAppearance();
+      });
     }
     if (!foregroundSyncInterval) {
       foregroundSyncInterval = window.setInterval(() => {
@@ -2465,6 +2497,7 @@
     state.preview = null;
     closeLedgerSnapshot();
     closeCollaboration();
+    syncAccountAppearance();
     renderQueue();
     renderSession();
   }
@@ -2492,6 +2525,7 @@
       }
       state.session = session;
       sessionStorage.removeItem(GUEST_SESSION_KEY);
+      syncAccountAppearance();
       window.setTimeout(async () => {
         try {
           await loadTrips();
@@ -2684,6 +2718,7 @@
       switchLocalAccountScope(data.session);
       state.session = data.session;
       sessionStorage.removeItem(GUEST_SESSION_KEY);
+      syncAccountAppearance();
       ui.password.value = "";
       await loadTrips();
       startRealtimeUpdates();
@@ -3002,6 +3037,8 @@
         renderSession();
         return;
       }
+      syncAccountAppearance();
+      refreshAccountAppearance();
       if (state.session) {
         await loadTrips();
         startRealtimeUpdates();
@@ -3040,6 +3077,7 @@
       return lifecycleApi.create(client);
     },
     getSession: () => state.session,
+    saveAppearance: saveAccountAppearance,
     getClient: () => ensureClient(),
     getTrips: () => state.trips.map((trip) => ({ ...trip })),
     getSyncState: getSyncStateForTrip,

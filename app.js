@@ -1114,9 +1114,11 @@ function setupEventListeners() {
   appearance.addEventListener("change", event => {
     if (event.target.name === "voyage-palette" && VoyagePalette.preview(event.target.value)) {
       try { localStorage.setItem("voyage_palette_v1", event.target.value); } catch {}
+      window.voyageAppearanceSync?.localChanged();
     }
     if (event.target.name === "voyage-style" && applyTravelStyle(event.target.value)) {
       try { localStorage.setItem("voyage_style_v1", event.target.value); } catch {}
+      window.voyageAppearanceSync?.localChanged();
     }
     if (event.target.id === "appearance-dark") toggleTheme();
   });
@@ -1651,12 +1653,44 @@ function setupTheme() {
   updateThemeIcons(currentTheme);
 }
 
+// 外觀跨裝置同步（登入帳號）：目前外觀讀寫，給 appearance-sync.js 使用。
+function readAppearance() {
+  const root = document.documentElement;
+  return {
+    palette: root.dataset.palette || "classic",
+    style: root.dataset.travelStyle || "classic",
+    theme: root.getAttribute("data-theme") === "dark" ? "dark" : "light"
+  };
+}
+
+function applyAppearance(appearance) {
+  if (VoyagePalette.preview(appearance.palette)) {
+    try { localStorage.setItem("voyage_palette_v1", appearance.palette); } catch {}
+  }
+  if (applyTravelStyle(appearance.style)) {
+    try { localStorage.setItem("voyage_style_v1", appearance.style); } catch {}
+  }
+  const theme = appearance.theme === "dark" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", theme);
+  try { localStorage.setItem("theme", theme); } catch {}
+  updateThemeIcons(theme);
+}
+
+window.voyageAppearanceSync = window.VoyageAppearanceSync?.createAppearanceSync({
+  storage: localStorage,
+  readLocal: readAppearance,
+  applyLocal: applyAppearance,
+  saveRemote: appearance => window.voyageAccountCloud?.saveAppearance?.(appearance)
+    ?? Promise.reject(new Error("account_cloud_unavailable"))
+}) || null;
+
 function toggleTheme() {
   const activeTheme = document.documentElement.getAttribute("data-theme");
   const newTheme = activeTheme === "dark" ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", newTheme);
   localStorage.setItem("theme", newTheme);
   updateThemeIcons(newTheme);
+  window.voyageAppearanceSync?.localChanged();
   if (!document.getElementById("appearance-settings").open) {
     showToast(`已切換為 ${newTheme === 'dark' ? '星空模式' : '日光模式'}`, "info");
   }

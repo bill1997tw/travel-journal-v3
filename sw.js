@@ -24,6 +24,7 @@ const APP_SHELL = [
   "./exchange-rate.js?v=v2",
   "./itinerary-print.js?v=v1",
   "./sample-trip.js?v=v1",
+  "./appearance-sync.js?v=v1",
   "./supabase-config.js",
   "./manifest.webmanifest",
   "./assets/app-icon.svg",
