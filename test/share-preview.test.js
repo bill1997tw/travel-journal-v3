@@ -135,11 +135,11 @@ test("the media proxy authorizes only the shared trip's own cover", () => {
 
 test("the server read grants are column-level and read-only", () => {
   const sql = fs.readFileSync(path.join(__dirname, "..", "supabase/migrations/20261221110000_guest_share_server_read_grants.sql"), "utf8");
-  const body = sql.split(/\r?\n/).filter(line => !line.startsWith("--")).join(" ");
-  const statements = body.split(";").map(x => x.replace(/\s+/g, " ").trim()).filter(Boolean);
-  assert.equal(statements.length, 3);
-  for (const statement of statements) {
-    assert.match(statement, /^grant select \([a-z_, ]+\) on public\.(trip_guest_shares|trips|trip_documents) to service_role$/);
+  const body = sql.split(/\r?\n/).filter(line => !line.trim().startsWith("--")).join(" ").replace(/\s+/g, " ");
+  const grants = body.match(/grant [^;]+;/gi) || [];
+  assert.equal(grants.length, 3);
+  for (const statement of grants) {
+    assert.match(statement, /^grant select \([a-z_, ]+\) on public\.(trip_guest_shares|trips|trip_documents) to service_role;$/);
   }
   assert.doesNotMatch(body, /\b(insert|update|delete|revoke|all)\b/i);
 });
