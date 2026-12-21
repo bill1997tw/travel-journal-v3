@@ -206,6 +206,8 @@ function getSharedDiaryMedia(context, rawToken) {
 }
 
 function resolveMediaReference(context, descriptor) {
+  // The trip cover is the share's link-preview image (owner-approved scope).
+  if (descriptor === "trip:cover") return String(context.sourceTrip?.image || "");
   if (descriptor === "diary:cover") {
     const diary = context.sourceTrip?.diary;
     return context.share.include_diary && diary?.status === "published"

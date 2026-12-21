@@ -3,10 +3,13 @@
 // /s/<token> → a tiny page with Open Graph tags so a shared link shows the
 // trip title, dates and cover when pasted into LINE, then forwards the browser
 // to the normal guest reader at /?share=<token>.
-// It reads the trip through the same public RPC the guest reader uses
-// (get_trip_by_guest_readonly_token, publishable key), so it can only show what
-// the share already shows: title, location and dates. Invalid, revoked or
-// expired tokens and any failure get the generic site card.
+// It shows only the title, location, dates and cover of the shared trip. The
+// token-checked server read (loadShareContext) supplies the cover; uploaded
+// covers go through the same token-checked media proxy as the guest page. If
+// that read is unavailable it falls back to the public guest RPC
+// (get_trip_by_guest_readonly_token) with the default image. Invalid, revoked
+// or expired tokens and any failure get the generic site card.
+const { loadShareContext, guestMediaUrl } = require("./_guest-share-access");
 const SHARE_TOKEN_PATTERN = /^[0-9a-f]{64}$/;
 const PUBLIC_KEY_PATTERN = /^(sb_publishable_[A-Za-z0-9_-]{10,200}|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
 
@@ -33,8 +36,9 @@ function requestOrigin(req) {
   return `${local ? "http" : "https"}://${host}`;
 }
 
-function coverImageUrl(source, origin) {
+function coverImageUrl(source, origin, token = "") {
   const value = String(source || "").trim();
+  if (token && value.startsWith("storage://")) return `${origin}${guestMediaUrl(token, "trip:cover")}`;
   if (/^assets\/[a-z0-9._-]+\.(png|jpe?g|webp)$/i.test(value)) return `${origin}/${value}`;
   try {
     const url = new URL(value);
@@ -140,12 +144,25 @@ async function buildPreview(token, origin, options = {}) {
   };
   if (!valid) return generic;
   try {
-    const trip = await loadSharedTrip(token, options);
+    let trip = null;
+    let image = "";
+    const context = await loadShareContext(token, {
+      env: options.env, fetchImpl: options.fetchImpl, config: options.serverConfig
+    }).catch(() => ({ ok: false, status: 503 }));
+    if (context.ok) {
+      trip = context.sourceTrip;
+      image = coverImageUrl(trip.image, origin, token);
+    } else if (context.status === 404) {
+      return generic;
+    } else {
+      trip = await loadSharedTrip(token, options);
+      image = coverImageUrl(trip?.image, origin);
+    }
     if (!trip) return generic;
     return {
       title: `${clip(trip.title, 60) || "旅程分享"}｜${SITE_TITLE}`,
       description: describeTrip(trip),
-      image: coverImageUrl(trip.image, origin),
+      image,
       url: `${origin}/s/${token}`,
       target
     };
