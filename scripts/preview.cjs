@@ -8,7 +8,7 @@ const assets=[
   "account-cloud-import.js","account-cloud-ledger.js","account-cloud-queue.js",
   "account-cloud-share.js","account-cloud.js","account-favorites.js","account-lifecycle.js",
   "app-entry.css","app-entry.js","app.js","assistant.css","assistant.js","cloud-sync.css","favorites-v2.css",
-  "cloud-sync.js","exchange-rate.js","index.css","index.html","itinerary-print.js","itinerary-time.js",
+  "cloud-sync.js","exchange-rate.js","index.css","index.html","itinerary-print.js","itinerary-time.js","sample-trip.js",
   "local-account-vault.js","manifest.webmanifest","media-uploader.js","mobile-viewport.css",
   "mobile-viewport.js","sw.js","tag-chips.js","trip-identity.js","workspace-memory.js","assets/app-icon.svg",
   "assets/kyoto_street.png","assets/paris_cafe.png","assets/swiss_alps.png"

@@ -674,6 +674,9 @@
     if (localTrip._cloud?.tripId) {
       throw new TypeError("local_trip_already_promoted");
     }
+    if (localTrip.sample === true || String(localTrip.id || "").startsWith("sample-")) {
+      throw new TypeError("sample_trip_not_promotable");
+    }
     if (!String(localTrip.title || "").trim()) {
       throw new TypeError("local_trip_title_required");
     }

@@ -1694,18 +1694,19 @@ function renderDashboard() {
   
   document.getElementById("greeting-title").innerText = greet;
 
-  const totalTrips = trips.length;
-  const uniqueCountries = new Set(trips.map(j => j.location.split(/[，,]/)[0].trim())).size;
-  
+  const countedTrips = realTrips();
+  const totalTrips = countedTrips.length;
+  const uniqueCountries = new Set(countedTrips.map(j => j.location.split(/[，,]/)[0].trim())).size;
+
   let totalSpent = 0;
-  trips.forEach(t => {
+  countedTrips.forEach(t => {
     // 累計各行程明細與代墊
     const totalExp = (t.ledger || []).reduce((sum, item) => sum + (parseInt(item.cost) || 0), 0);
     const totalAdv = (t.advances || []).reduce((sum, item) => sum + (parseInt(item.amount) || 0), 0);
     totalSpent += Math.max(totalExp, totalAdv, parseInt(t.diary?.cost || 0));
   });
 
-  const totalDays = trips.reduce((sum, j) => sum + parseInt(j.duration || 0), 0);
+  const totalDays = countedTrips.reduce((sum, j) => sum + parseInt(j.duration || 0), 0);
 
   document.getElementById("stats-trips").innerText = totalTrips;
   document.getElementById("stats-countries").innerText = uniqueCountries;
@@ -1950,6 +1951,68 @@ function deleteTrip(id) {
   }
 }
 
+// 離開目前開啟的旅程回到旅程列表（刪除旅程、清除範例、封存雲端旅程時使用）。
+function closeWorkspace() {
+  switchView("trips");
+}
+window.closeWorkspace = closeWorkspace;
+
+// --- 範例旅程：只存在這台裝置、不上傳雲端、不計入總計，可一鍵清除 ---
+function isSampleTrip(trip) {
+  return Boolean(window.VoyageSampleTrip?.isSampleTrip(trip));
+}
+
+function realTrips() {
+  return trips.filter(trip => !isSampleTrip(trip));
+}
+
+window.loadSampleTrip = function() {
+  const api = window.VoyageSampleTrip;
+  if (!api) return;
+  const result = api.addSampleTrip(trips);
+  trips = result.trips;
+  persistTrips({ scheduleCloudSave: false });
+  renderTripsList();
+  renderDashboard();
+  enterWorkspace(result.trip.id);
+  showToast(result.added
+    ? "已載入範例旅程：只存在這台裝置，不會上傳雲端，看完可一鍵清除。"
+    : "範例旅程已在清單中。", "success");
+};
+
+window.clearSampleTrips = function() {
+  const api = window.VoyageSampleTrip;
+  if (!api || !trips.some(isSampleTrip)) return;
+  if (!confirm("清除範例旅程？只會刪除標示「範例」的旅程，你自己的旅程不受影響。")) return;
+  const closingSample = isSampleTrip(trips.find(trip => trip.id === activeTripId));
+  const result = api.removeSampleTrips(trips);
+  trips = result.trips;
+  persistTrips({ scheduleCloudSave: false });
+  if (closingSample) closeWorkspace();
+  document.getElementById("ws-sample-banner")?.remove();
+  renderTripsList();
+  renderDashboard();
+  showToast(`已清除 ${result.removed} 個範例旅程。`, "info");
+};
+
+function renderSampleTripBanner() {
+  let banner = document.getElementById("ws-sample-banner");
+  const sample = isSampleTrip(trips.find(trip => trip.id === activeTripId));
+  if (!sample) {
+    banner?.remove();
+    return;
+  }
+  if (!banner) {
+    banner = document.createElement("div");
+    banner.id = "ws-sample-banner";
+    banner.setAttribute("role", "note");
+    banner.style.cssText = "display:flex; flex-wrap:wrap; align-items:center; gap:0.5rem; justify-content:space-between; margin:0 0 0.75rem; padding:0.6rem 0.9rem; border-radius:10px; background:var(--badge-bg); font-size:0.85rem;";
+    banner.innerHTML = `<span>🧭 這是<strong>範例旅程</strong>：資料都是虛構的，只存在這台裝置、不會上傳雲端，也不計入預算分析。隨意試用各種功能吧！</span>
+      <button type="button" class="btn btn-secondary" style="padding:0.3rem 0.75rem; font-size:0.8rem;" onclick="clearSampleTrips()">清除範例旅程</button>`;
+    document.getElementById("ws-main-panel")?.prepend(banner);
+  }
+}
+
 function persistTrips({ scheduleCloudSave = true } = {}) {
   localStorage.setItem("voyage_trips", JSON.stringify(trips));
   const cloudTripId = window.getActiveCloudTripId?.();
@@ -2121,6 +2184,7 @@ const baseEnterWorkspace = window.enterWorkspace;
 window.enterWorkspace = function(tripId) {
   baseEnterWorkspace(tripId);
   if (activeTripId !== tripId) return;
+  renderSampleTripBanner();
 
   window.refreshWorkspaceCloudPermissions();
   refreshResponsiveShell();
@@ -6950,10 +7014,11 @@ async function handleImageUpload(file, inputId, previewId, placeholderId, option
 
 // ==================== 4. 🎛️ 綜合消費預算圖表分析 ====================
 function renderBudgetCharts() {
+  const countedTrips = realTrips();
   const categoryTotals = { "住宿": 0, "交通": 0, "餐飲": 0, "景點": 0, "購物": 0, "其他": 0, "雜支": 0 };
   let grandTotal = 0;
 
-  trips.forEach(trip => {
+  countedTrips.forEach(trip => {
     (trip.ledger || []).forEach(item => {
       if (window.VoyageExchangeRates?.isPendingExpense(item)) return;
       const cat = item.category || "其他";
@@ -6967,10 +7032,10 @@ function renderBudgetCharts() {
   const tableBody = document.getElementById("budget-table-body");
   tableBody.innerHTML = "";
   
-  if (trips.length === 0) {
+  if (countedTrips.length === 0) {
     tableBody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:2rem; color:var(--text-secondary);">暫無消費預算手記明細</td></tr>`;
   } else {
-    const sortedTrips = [...trips].sort((a, b) => new Date(b.date) - new Date(a.date));
+    const sortedTrips = [...countedTrips].sort((a, b) => new Date(b.date) - new Date(a.date));
     sortedTrips.forEach(trip => {
       // 算該旅程總預算
       const tripTotal = (trip.ledger || []).reduce((sum, item) =>
@@ -7069,7 +7134,7 @@ function renderBudgetCharts() {
   barContainer.innerHTML = "";
   barLabels.innerHTML = "";
 
-  const budgetedTrips = [...trips]
+  const budgetedTrips = [...countedTrips]
     .map(t => {
       const totalExp = (t.ledger || []).reduce((sum, item) =>
         sum + (window.VoyageExchangeRates?.isPendingExpense(item) ? 0 : (parseInt(item.cost) || 0)), 0);

@@ -76,7 +76,7 @@ test("mobile form controls avoid iOS focus zoom without disabling page zoom", ()
 });
 
 test("service worker upgrades mutable assets and reloads a newly controlled page once", () => {
-  assert.match(worker, /voyage-book-shell-v117/);
+  assert.match(worker, /voyage-book-shell-v118/);
   assert.match(worker, /mobile-viewport\.css\?v=v6/);
   assert.match(worker, /mobile-viewport\.js\?v=v4/);
   assert.match(worker, /cache: "reload"/);

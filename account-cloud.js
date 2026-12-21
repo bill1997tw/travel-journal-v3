@@ -1659,7 +1659,8 @@
     } catch (error) {
       console.warn("Could not inspect local trips for cloud state.", error);
     }
-    const localOnlyTrips = localTrips.filter((trip) => !trip?._cloud?.tripId);
+    // Sample trips (範例旅程) stay on this device and are never offered for cloud upload.
+    const localOnlyTrips = localTrips.filter((trip) => !trip?._cloud?.tripId && !window.VoyageSampleTrip?.isSampleTrip(trip));
 
     if (!state.session) {
       ui.tripList.innerHTML = '<p class="account-cloud-empty">登入後才會讀取您的雲端旅程；目前本機資料不受影響。</p>';

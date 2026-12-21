@@ -206,6 +206,7 @@
           <p>從空白小本本開始安排日期、旅伴、行程與共同帳本。</p>
           <button type="button" class="btn btn-primary" id="dashboard-empty-add-trip">＋ 新建旅程</button>
           <button type="button" class="btn btn-secondary" id="dashboard-empty-import-trip">匯入行程 JSON</button>
+          <button type="button" class="btn btn-secondary" id="dashboard-empty-sample-trip" onclick="loadSampleTrip()">🧭 一鍵體驗範例旅程</button>
         </div>
 
         <section class="dashboard-cloud-trips glass" id="dashboard-cloud-trips" hidden>
@@ -339,6 +340,7 @@
             規劃新旅程
           </button>
           <button type="button" class="btn btn-secondary" id="trips-import-btn">匯入行程 JSON</button>
+          <button type="button" class="btn btn-secondary" id="trips-sample-btn" onclick="loadSampleTrip()" title="載入虛構的範例旅程，只存在這台裝置，可一鍵清除">🧭 範例旅程</button>
         </div>
 
         <!-- 旅程網格清單 -->
@@ -2559,9 +2561,10 @@
   <script type="module" src="account-cloud-share.js?v=v17"></script>
   <script src="exchange-rate.js?v=v2"></script>
   <script src="itinerary-print.js?v=v1"></script>
+  <script src="sample-trip.js?v=v1"></script>
   <script src="media-uploader.js?v=v3"></script>
   <script src="workspace-memory.js?v=v2"></script>
-  <script src="app.js?v=v65"></script>
+  <script src="app.js?v=v66"></script>
   <script src="account-favorites.js?v=v12"></script>
   <script src="assistant.js?v=v9"></script>
 </body>
