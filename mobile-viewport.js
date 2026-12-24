@@ -116,7 +116,9 @@
     const { anyOpen, inlineEditorOpen } = getOpenDialogState();
     documentRef.body?.classList.toggle("voyage-inline-editor-open", inlineEditorOpen);
     if (!isMobileLayout()) {
-      documentRef.body?.classList.remove("voyage-modal-scroll-locked");
+      // Not remove(): it rewrites the class attribute even when nothing changes, which retriggers
+      // the observer below forever and freezes the page on wide screens.
+      documentRef.body?.classList.toggle("voyage-modal-scroll-locked", false);
       unlockBackgroundScroll();
       return;
     }
