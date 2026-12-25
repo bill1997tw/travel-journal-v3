@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>悠遊小本本 Voyage Book | 您的專屬旅行規劃與分帳管家</title>
   <meta name="description" content="悠遊小本本是一個為自助旅行與重機愛好者設計的精美企劃工具，包含詳細日程、景點與餐廳備案庫、行李打包清單、多人費用代墊分帳以及回憶日記。">
-  <link rel="stylesheet" href="index.css?v=v59">
+  <link rel="stylesheet" href="index.css?v=v61">
   <link rel="stylesheet" href="cloud-sync.css?v=v40">
   <link rel="stylesheet" href="app-entry.css?v=v35">
   <link rel="stylesheet" href="assistant.css?v=v1">
@@ -1530,8 +1530,9 @@
             <textarea class="form-textarea" id="s-content" placeholder="請填寫此日程項目的細節、車程提示或預約備註..." style="min-height:80px;" required></textarea>
           </div>
           <div class="form-group">
-            <label for="s-maps-url">Google Maps 連結 (輸入後只自動填入地址)</label>
-            <input type="url" class="form-input" id="s-maps-url" placeholder="https://maps.app.goo.gl/...">
+            <label for="s-maps-url">Google 地圖連結（貼上後自動帶入名稱和地址）</label>
+            <input type="url" class="form-input" id="s-maps-url" placeholder="https://maps.app.goo.gl/..." aria-describedby="s-maps-status">
+            <p class="form-hint maps-autofill-status" id="s-maps-status" role="status" aria-live="polite"></p>
           </div>
           <div class="form-group">
             <label for="s-address">商家地址 (方便手機快速複製導航)</label>
@@ -1647,8 +1648,9 @@
           </div>
           <input type="hidden" id="a-subtype" value="">
           <div class="form-group">
-            <label for="a-mapsurl">Google Maps 連結 (輸入後只自動填入地址)</label>
-            <input type="url" class="form-input" id="a-mapsurl" placeholder="https://maps.app.goo.gl/... (可為空)">
+            <label for="a-mapsurl">Google 地圖連結（貼上後自動帶入名稱和地址）</label>
+            <input type="url" class="form-input" id="a-mapsurl" placeholder="https://maps.app.goo.gl/... (可為空)" aria-describedby="a-maps-status">
+            <p class="form-hint maps-autofill-status" id="a-maps-status" role="status" aria-live="polite"></p>
           </div>
           <div class="form-group">
             <label for="a-address">商家地址 (方便手機快速複製導航)</label>
@@ -2584,16 +2586,16 @@
   <script src="cloud-sync.js?v=v51"></script>
   <script src="tag-chips.js?v=v1"></script>
   <script src="itinerary-time.js?v=v1"></script>
-  <script type="module" src="account-cloud-share.js?v=v18"></script>
+  <script type="module" src="account-cloud-share.js?v=v19"></script>
   <script src="exchange-rate.js?v=v2"></script>
   <script src="itinerary-print.js?v=v1"></script>
   <script src="sample-trip.js?v=v1"></script>
   <script src="appearance-sync.js?v=v1"></script>
   <script src="trip-backup.js?v=v1"></script>
   <script src="media-uploader.js?v=v4"></script>
-  <script src="daily-tools.js?v=v1"></script>
+  <script src="daily-tools.js?v=v2"></script>
   <script src="workspace-memory.js?v=v2"></script>
-  <script src="app.js?v=v67"></script>
+  <script src="app.js?v=v68"></script>
   <script src="account-favorites.js?v=v12"></script>
   <script src="assistant.js?v=v9"></script>
 </body>

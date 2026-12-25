@@ -250,13 +250,20 @@ const SCHEDULE_TIME_STEP_MINUTES = 30;
 const ITINERARY_HISTORY_KEY = "voyage_itinerary_history";
 const KNOWN_PLACE_LIBRARY_KEY = "voyage_known_places";
 const GOOGLE_PLACE_LOOKUP_ENDPOINT = "/api/google-maps-place";
-const GOOGLE_PLACE_LOOKUP_TIMEOUT_MS = 8000;
+const GOOGLE_PLACE_LOOKUP_TIMEOUT_MS = 10000;
+const MAPS_AUTOFILL_DELAY_MS = 400;
 
 let itineraryHistoryByTrip = {};
 let knownPlaces = [];
-let googlePlaceLookupCache = new Map();
-let scheduleAutofillRequestId = 0;
-let alternativeAutofillRequestId = 0;
+const mapsPlaceCache = new Map();
+const scheduleMapsAutofill = {
+  urlId: "s-maps-url", nameId: "s-title", addressId: "s-address", statusId: "s-maps-status",
+  timer: 0, requestId: 0, handledUrl: "", written: {}
+};
+const alternativeMapsAutofill = {
+  urlId: "a-mapsurl", nameId: "a-name", addressId: "a-address", statusId: "a-maps-status",
+  timer: 0, requestId: 0, handledUrl: "", written: {}
+};
 
 function isMobileViewport() {
   return window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT}px)`).matches;
@@ -307,7 +314,8 @@ function normalizeMapsUrl(url) {
 function loadKnownPlaces() {
   try {
     const parsed = JSON.parse(localStorage.getItem(KNOWN_PLACE_LIBRARY_KEY) || "[]");
-    return Array.isArray(parsed) ? parsed : [];
+    // 沒有名稱的紀錄是舊版自動帶入寫的，地址可能是錯的，不再採用
+    return Array.isArray(parsed) ? parsed.filter(place => place?.name || place?.subtype || place?.lookupName) : [];
   } catch (error) {
     return [];
   }
@@ -1262,12 +1270,7 @@ function setupEventListeners() {
   document.getElementById("sche-modal-cancel").addEventListener("click", closeScheduleModal);
   document.getElementById("sche-form").addEventListener("submit", handleScheduleSubmit);
   document.getElementById("s-maps-url").addEventListener("blur", setupScheduleAutofill);
-  document.getElementById("s-maps-url").addEventListener("input", () => {
-    const url = document.getElementById("s-maps-url").value.trim();
-    if (url.startsWith("http") && (url.includes("maps") || url.includes("goo.gl"))) {
-      setupScheduleAutofill();
-    }
-  });
+  document.getElementById("s-maps-url").addEventListener("input", () => queueMapsAutofill(scheduleMapsAutofill));
   document.getElementById("ws-clear-itinerary-btn").addEventListener("click", handleClearItinerary);
   document.getElementById("ws-edit-day-summary-btn").addEventListener("click", openDaySummaryModal);
   document.getElementById("day-summary-modal-close").addEventListener("click", closeDaySummaryModal);
@@ -1289,12 +1292,7 @@ function setupEventListeners() {
   document.getElementById("alt-modal-cancel").addEventListener("click", closeAlternativeModal);
   document.getElementById("alt-form").addEventListener("submit", handleAlternativeSubmit);
   document.getElementById("a-mapsurl").addEventListener("blur", setupAlternativeAutofill);
-  document.getElementById("a-mapsurl").addEventListener("input", () => {
-    const url = document.getElementById("a-mapsurl").value.trim();
-    if (url.startsWith("http") && (url.includes("maps") || url.includes("goo.gl"))) {
-      setupAlternativeAutofill();
-    }
-  });
+  document.getElementById("a-mapsurl").addEventListener("input", () => queueMapsAutofill(alternativeMapsAutofill));
 
   // 備案「加入日程」表單提交
   document.getElementById("add-to-sche-close").addEventListener("click", () => document.getElementById("add-to-schedule-modal").classList.remove("active"));
@@ -3160,6 +3158,13 @@ function scheduleNavigationMarkup(trip, item) {
       ? `<a href="${escapeHTML(original)}" target="_blank" rel="noopener noreferrer" class="ws-time-card-map-btn">原地圖連結</a>` : "");
 }
 
+function alternativeNavigationMarkup(trip, spot) {
+  const map = window.VoyageDailyTools?.scheduleNavigation({ title: spot.name, address: spot.address, mapsUrl: spot.mapsUrl }, trip.location);
+  const original = window.VoyageMedia?.safeWebUrl(spot.mapsUrl);
+  const link = (url, label) => `<a href="${escapeHTML(url)}" target="_blank" rel="noopener noreferrer" class="expense-map-link">${label}</a>`;
+  return `<div class="alt-card-map-links">${map ? link(map.url, map.provider === "NAVER" ? "🧭 開啟 NAVER 地圖" : "🧭 導航") : ""}${original ? link(original, "🗺️ 原地圖連結") : ""}</div>`;
+}
+
 function renderSingleDayTimeline(trip, dayNum) {
   const iti = trip.itinerary;
   const timelineContainer = document.getElementById("ws-schedule-timeline");
@@ -3425,7 +3430,7 @@ function renderAlternativeSpots() {
         </div>
         <p class="alt-card-notes">${escapeHTML(spot.notes || '暫無備註')}</p>
         <div class="alt-card-actions">
-          <a href="${spot.mapsUrl}" target="_blank" class="expense-map-link" style="font-size:0.8rem;">🗺️ 查看 Google 地圖</a>
+          ${alternativeNavigationMarkup(trip, spot)}
           <div style="display:flex; gap:0.25rem;">
             <button class="btn btn-secondary" onclick="openAddToScheduleModal('${escapeHTML(spot.name)}', '${escapeHTML(spot.notes)}', 'sight')" style="font-size:0.75rem; padding:0.3rem 0.6rem;">➕ 加到行程</button>
             <button class="btn-icon" onclick="openAlternativeModal('sights', '${spot.id}')" style="width:1.8rem; height:1.8rem; padding:0;" title="編輯備案">✏️</button>
@@ -3468,7 +3473,7 @@ function renderAlternativeSpots() {
         </div>
         <p class="alt-card-notes">${escapeHTML(spot.notes || '暫無備註')}</p>
         <div class="alt-card-actions">
-          <a href="${spot.mapsUrl}" target="_blank" class="expense-map-link" style="font-size:0.8rem;">🗺️ 查看 Google 地圖</a>
+          ${alternativeNavigationMarkup(trip, spot)}
           <div style="display:flex; gap:0.25rem;">
             <button class="btn btn-secondary" onclick="openAddToScheduleModal('${escapeHTML(spot.name)}', '${escapeHTML(spot.notes)}', 'food')" style="font-size:0.75rem; padding:0.3rem 0.6rem;">➕ 加到行程</button>
             <button class="btn-icon" onclick="openAlternativeModal('restaurants', '${spot.id}')" style="width:1.8rem; height:1.8rem; padding:0;" title="編輯備案">✏️</button>
@@ -3543,6 +3548,7 @@ function openScheduleModal(itemId = null) {
     document.querySelectorAll('input[name="s-offdays"]').forEach(c => c.checked = false);
   }
 
+  resetMapsAutofill(scheduleMapsAutofill);
   modal.classList.add("active");
 }
 
@@ -3877,6 +3883,7 @@ function openAlternativeModal(typeGroup, spotId = null) {
     title.innerText = typeGroup === "sights" ? "新增景點備案庫卡片" : "新增餐廳推薦備案卡片";
   }
 
+  resetMapsAutofill(alternativeMapsAutofill);
   modal.classList.add("active");
 }
 
@@ -7663,199 +7670,6 @@ const LOCAL_GEO_DATABASE = [
   }
 ];
 
-// 智慧 Google 地圖 URL 自動填充與 Mock 地區、星級預估
-function setupScheduleAutofill() {
-  const urlInput = document.getElementById("s-maps-url");
-  const url = urlInput.value.trim();
-  if (!url) return;
-
-  const addressInput = document.getElementById("s-address");
-  const ratingInput = document.getElementById("s-rating");
-  const titleInput = document.getElementById("s-title");
-  const hoursInput = document.getElementById("s-hours");
-
-  const trip = trips.find(t => t.id === activeTripId);
-  if (!trip) return;
-
-  let extractedName = extractPlaceNameFromUrl(url);
-
-  // 1. 先匹配高解析度真實資料庫 LOCAL_GEO_DATABASE
-  let foundSpot = null;
-  const urlLower = url.toLowerCase();
-  const searchName = (titleInput.value || extractedName || "").trim().toLowerCase();
-
-  foundSpot = LOCAL_GEO_DATABASE.find(item => {
-    if (urlLower) {
-      const hasUrlKey = item.keys.some(k => k.length >= 6 && urlLower.includes(k.toLowerCase()));
-      if (hasUrlKey) return true;
-    }
-    if (searchName) {
-      const hasTitleKey = item.keys.some(k => k.length >= 2 && (searchName.includes(k.toLowerCase()) || k.toLowerCase().includes(searchName)));
-      if (hasTitleKey) return true;
-    }
-    return false;
-  });
-
-  // 2. 如果沒匹配到，再匹配該旅程的備案庫 (景點/餐廳)
-  if (!foundSpot) {
-    const alt = trip.alternativeSpots || { sights: [], restaurants: [] };
-    const allSpots = [...alt.sights, ...alt.restaurants];
-    
-    foundSpot = allSpots.find(spot => spot.mapsUrl && spot.mapsUrl.trim() === url);
-
-    if (!foundSpot && extractedName) {
-      const extractedLower = extractedName.toLowerCase();
-      foundSpot = allSpots.find(spot => spot.name && spot.name.toLowerCase().includes(extractedLower));
-    }
-  }
-
-  // 3. 如果在備案庫或真實資料庫中找到了，直接強制套用以保證資訊準確 (會覆蓋預設的 Nagoya mock 地址與 hours)
-  if (foundSpot) {
-    addressInput.value = foundSpot.address || "";
-    ratingInput.value = foundSpot.rating || "";
-    hoursInput.value = foundSpot.hours || "";
-    if (typeGroup === "restaurants") {
-      if (foundSpot.name) {
-        subtypeInput.value = foundSpot.name;
-      }
-      if (!titleInput.value || titleInput.value.includes("maps.app.goo.gl") || titleInput.value.startsWith("http")) {
-        titleInput.value = foundSpot.subtype || inferRestaurantThemeFromPlaceName(foundSpot.name || extractedName || "") || foundSpot.name || "";
-      }
-    } else if (foundSpot.name && (!titleInput.value || titleInput.value.includes("maps.app.goo.gl") || titleInput.value.startsWith("http"))) {
-      titleInput.value = foundSpot.name;
-    }
-    if (foundSpot.type) {
-      const typeSelect = document.getElementById("s-type");
-      if (typeSelect) {
-        typeSelect.value = foundSpot.type;
-        typeSelect.dispatchEvent(new Event("change"));
-      }
-    }
-    showToast(`已自動填充「${foundSpot.name || '商家'}」的真實營業時間與資訊！`, "success");
-    return;
-  }
-
-  // 4. 若無匹配備案，進行智慧 Mock 預測
-  const searchNameForMock = (titleInput.value || extractedName || "").trim();
-  const urlForMock = url;
-
-  // 1) Smart Mock Rating
-  if (!ratingInput.value || ratingInput.value.startsWith("⭐️")) {
-    const score = (4.2 + Math.random() * 0.7).toFixed(1);
-    const reviews = Math.floor(Math.random() * 7500) + 500;
-    ratingInput.value = `⭐️ ${score}`;
-  }
-
-  // 2) Smart Mock Address
-  const fullSearchStr = `${searchNameForMock} ${urlForMock} ${trip.location || ""}`.toLowerCase();
-  let mockAddresses = [];
-  if (fullSearchStr.includes("伊勢") || fullSearchStr.includes("神宮") || fullSearchStr.includes("鳥羽") || fullSearchStr.includes("志摩") || fullSearchStr.includes("三重") || fullSearchStr.includes("ise")) {
-    mockAddresses = [
-      "三重縣伊勢市宇治館町 1",
-      "三重縣伊勢市本町 1-2-3",
-      "三重縣鳥羽市鳥羽 3-3-6",
-      "三重縣志摩市阿兒町神明 724-1"
-    ];
-  } else if (fullSearchStr.includes("名古屋") || fullSearchStr.includes("榮") || fullSearchStr.includes("大須") || fullSearchStr.includes("名站") || fullSearchStr.includes("錦") || fullSearchStr.includes("愛知") || fullSearchStr.includes("nagoya")) {
-    mockAddresses = [
-      "愛知縣名古屋市中區榮 3-5-1",
-      "愛知縣名古屋市中村區名站 1-1-4",
-      "愛知縣名古屋市中區錦 3-15-4",
-      "愛知縣名古屋市千種區今池 1-3-2",
-      "愛知縣名古屋市中區大須 2-18-4"
-    ];
-  } else if (fullSearchStr.includes("阿里山") || fullSearchStr.includes("奮起湖") || fullSearchStr.includes("竹崎") || fullSearchStr.includes("番路") || fullSearchStr.includes("嘉義")) {
-    mockAddresses = [
-      "嘉義縣阿里山鄉中正村 56 號",
-      "嘉義縣竹崎鄉中和村奮起湖 178 號",
-      "嘉義市東區中山路 199 號",
-      "嘉義縣番路鄉公田村 1 號"
-    ];
-  } else if (fullSearchStr.includes("台北") || fullSearchStr.includes("信義") || fullSearchStr.includes("萬華") || fullSearchStr.includes("台灣")) {
-    mockAddresses = [
-      "台北市信義區信義路五段 7 號",
-      "台北市萬華區成都路 10 號",
-      "台中市西屯區台灣大道三段 99 號"
-    ];
-  } else {
-    // Check trip location
-    const loc = (trip.location || "").toLowerCase();
-    if (loc.includes("名古屋") || loc.includes("愛知") || loc.includes("nagoya")) {
-      mockAddresses = [
-        "愛知縣名古屋市中區榮 3-5-1",
-        "愛知縣名古屋市中村區名站 1-1-4",
-        "愛知縣名古屋市中區錦 3-15-4"
-      ];
-    } else if (loc.includes("伊勢") || loc.includes("三重") || loc.includes("ise")) {
-      mockAddresses = [
-        "三重縣伊勢市宇治館町 1",
-        "三重縣伊勢市本町 1-2-3"
-      ];
-    } else if (loc.includes("阿里山") || loc.includes("嘉義")) {
-      mockAddresses = [
-        "嘉義縣阿里山鄉中正村 56 號",
-        "嘉義縣竹崎鄉中和村奮起湖 178 號"
-      ];
-    }
-  }
-
-  const currentAddress = addressInput.value.trim();
-  const isDefaultNagoyaAddress = ["愛知縣名古屋市中區榮 3-5-1", "愛知縣名古屋市中村區名站 1-1-4", "愛知縣名古屋市中區錦 3-15-4", "愛知縣名古屋市千種區今池 1-3-2", "愛知縣名古屋市中區大須 2-18-4"].includes(currentAddress);
-  if (!currentAddress || isDefaultNagoyaAddress) {
-    if (mockAddresses.length > 0) {
-      const randomIndex = Math.floor(Math.random() * mockAddresses.length);
-      addressInput.value = mockAddresses[randomIndex];
-    } else {
-      const roadNum = Math.floor(Math.random() * 200) + 1;
-      addressInput.value = `${trip.location || "未知目的地"}市中心路 ${roadNum} 號`;
-    }
-  }
-
-  // 3) Smart Mock Business Hours
-  const type = document.getElementById("s-type").value;
-  let predictedHours = "";
-  const nameLower = searchNameForMock.toLowerCase();
-
-  if (nameLower.includes("居酒屋") || nameLower.includes("晚餐") || nameLower.includes("深夜") || nameLower.includes("酒吧") || nameLower.includes("bar") || nameLower.includes("pub") || nameLower.includes("一月家") || nameLower.includes("串燒") || nameLower.includes("燒肉")) {
-    predictedHours = "17:00 - 23:00";
-  } else if (nameLower.includes("日出") || nameLower.includes("晨曦") || nameLower.includes("清晨") || nameLower.includes("觀日") || nameLower.includes("祝山") || nameLower.includes("小笠原")) {
-    predictedHours = "04:30 - 12:00";
-  } else if (nameLower.includes("早餐") || nameLower.includes("早點") || nameLower.includes("早午餐")) {
-    predictedHours = "06:00 - 11:30";
-  } else if (nameLower.includes("租車") || nameLower.includes("牽車") || nameLower.includes("租重機") || nameLower.includes("車行") || nameLower.includes("rental")) {
-    predictedHours = "09:00 - 19:00";
-  } else if (nameLower.includes("咖啡") || nameLower.includes("下午茶") || nameLower.includes("甜點") || nameLower.includes("烘焙") || nameLower.includes("cafe") || nameLower.includes("coffee") || nameLower.includes("下午")) {
-    predictedHours = "10:00 - 19:00";
-  } else if (nameLower.includes("午餐") || nameLower.includes("餐廳") || nameLower.includes("美食") || nameLower.includes("食堂") || nameLower.includes("拉麵") || nameLower.includes("料理") || nameLower.includes("吃")) {
-    predictedHours = "11:00 - 15:00, 17:00 - 21:30";
-  } else if (nameLower.includes("24小時") || nameLower.includes("24h") || nameLower.includes("步道") || nameLower.includes("古道") || nameLower.includes("草原") || nameLower.includes("公園") || nameLower.includes("神宮") || nameLower.includes("內宮") || nameLower.includes("外宮")) {
-    predictedHours = "24小時開放";
-  } else {
-    if (type === "food") {
-      predictedHours = "11:00 - 15:00, 17:00 - 21:30";
-    } else if (type === "sight") {
-      predictedHours = Math.random() > 0.4 ? "08:00 - 17:00" : "24小時開放";
-    } else if (type === "hotel" || type === "flight") {
-      predictedHours = "24小時營業";
-    } else {
-      predictedHours = "09:00 - 18:00";
-    }
-  }
-
-  const currentHours = hoursInput.value.trim();
-  const isDefaultMockHours = ["08:00 - 17:00", "24小時開放", "11:00 - 15:00, 17:00 - 21:30", "24小時營業", "09:00 - 18:00"].includes(currentHours);
-  if (!currentHours || isDefaultMockHours) {
-    hoursInput.value = predictedHours;
-  }
-
-  if (!titleInput.value && extractedName) {
-    titleInput.value = extractedName;
-  }
-
-  showToast("已依據關鍵字/類別預估並填充商家資訊！", "info");
-}
-
-// 智慧 Google 地圖 URL 自動填充 (備案庫卡片)
 function inferRestaurantThemeFromPlaceName(name) {
   const text = String(name || "").toLowerCase();
   if (!text) return "";
@@ -7871,526 +7685,18 @@ function inferRestaurantThemeFromPlaceName(name) {
   return "美食清單";
 }
 
-function setupAlternativeAutofill() {
-  const urlInput = document.getElementById("a-mapsurl");
-  const url = urlInput.value.trim();
-  if (!url) return;
-
-  const addressInput = document.getElementById("a-address");
-  const ratingInput = document.getElementById("a-rating");
-  const titleInput = document.getElementById("a-name");
-  const hoursInput = document.getElementById("a-hours");
-  const subtypeInput = document.getElementById("a-subtype");
-  const typeGroup = document.getElementById("alt-type-group").value; // sights 或 restaurants
-
-  const trip = trips.find(t => t.id === activeTripId);
-  if (!trip) return;
-
-  let extractedName = extractPlaceNameFromUrl(url);
-
-  // 1. 先匹配高解析度真實資料庫 LOCAL_GEO_DATABASE
-  let foundSpot = null;
-  const urlLower = url.toLowerCase();
-  const searchName = (titleInput.value || extractedName || "").trim().toLowerCase();
-
-  foundSpot = LOCAL_GEO_DATABASE.find(item => {
-    if (urlLower) {
-      const hasUrlKey = item.keys.some(k => k.length >= 6 && urlLower.includes(k.toLowerCase()));
-      if (hasUrlKey) return true;
-    }
-    if (searchName) {
-      const hasTitleKey = item.keys.some(k => k.length >= 2 && (searchName.includes(k.toLowerCase()) || k.toLowerCase().includes(searchName)));
-      if (hasTitleKey) return true;
-    }
-    return false;
-  });
-
-  // 2. 如果沒匹配到，再匹配該旅程的備案庫 (景點/餐廳)
-  if (!foundSpot) {
-    const alt = trip.alternativeSpots || { sights: [], restaurants: [] };
-    const allSpots = [...alt.sights, ...alt.restaurants];
-    
-    foundSpot = allSpots.find(spot => spot.mapsUrl && spot.mapsUrl.trim() === url);
-
-    if (!foundSpot && extractedName) {
-      const extractedLower = extractedName.toLowerCase();
-      foundSpot = allSpots.find(spot => spot.name && spot.name.toLowerCase().includes(extractedLower));
-    }
-  }
-
-  // 3. 如果找到了，直接強制套用
-  if (foundSpot) {
-    addressInput.value = foundSpot.address || "";
-    ratingInput.value = foundSpot.rating || "";
-    hoursInput.value = foundSpot.hours || "";
-    if (foundSpot.name && (!titleInput.value || titleInput.value.includes("maps.app.goo.gl") || titleInput.value.startsWith("http"))) {
-      titleInput.value = foundSpot.name;
-    }
-    if (foundSpot.subtype) {
-      subtypeInput.value = foundSpot.subtype;
-    } else if (foundSpot.type) {
-      subtypeInput.value = foundSpot.type === "food" ? "美食餐廳" : "觀光景點";
-    }
-    showToast(`已自動填充「${foundSpot.name || '商家'}」的真實營業時間與資訊！`, "success");
-    return;
-  }
-
-  // 4. 若無匹配備案，進行智慧 Mock 預測
-  const searchNameForMock = (titleInput.value || extractedName || "").trim();
-  const urlForMock = url;
-
-  // 1) Smart Mock Rating
-  if (!ratingInput.value || ratingInput.value.startsWith("⭐️")) {
-    const score = (4.2 + Math.random() * 0.7).toFixed(1);
-    const reviews = Math.floor(Math.random() * 7500) + 500;
-    ratingInput.value = `⭐️ ${score} (${reviews.toLocaleString()} 則評論)`;
-  }
-
-  // 2) Smart Mock Address
-  const fullSearchStr = `${searchNameForMock} ${urlForMock} ${trip.location || ""}`.toLowerCase();
-  let mockAddresses = [];
-  if (fullSearchStr.includes("伊勢") || fullSearchStr.includes("神宮") || fullSearchStr.includes("鳥羽") || fullSearchStr.includes("志摩") || fullSearchStr.includes("三重") || fullSearchStr.includes("ise")) {
-    mockAddresses = [
-      "三重縣伊勢市宇治館町 1",
-      "三重縣伊勢市本町 1-2-3",
-      "三重縣鳥羽市鳥羽 3-3-6",
-      "三重縣志摩市阿兒町神明 724-1"
-    ];
-  } else if (fullSearchStr.includes("名古屋") || fullSearchStr.includes("榮") || fullSearchStr.includes("大須") || fullSearchStr.includes("名站") || fullSearchStr.includes("錦") || fullSearchStr.includes("愛知") || fullSearchStr.includes("nagoya")) {
-    mockAddresses = [
-      "愛知縣名古屋市中區榮 3-5-1",
-      "愛知縣名古屋市中村區名站 1-1-4",
-      "愛知縣名古屋市中區錦 3-15-4",
-      "愛知縣名古屋市千種區今池 1-3-2",
-      "愛知縣名古屋市中區大須 2-18-4"
-    ];
-  } else if (fullSearchStr.includes("阿里山") || fullSearchStr.includes("奮起湖") || fullSearchStr.includes("竹崎") || fullSearchStr.includes("番路") || fullSearchStr.includes("嘉義")) {
-    mockAddresses = [
-      "嘉義縣阿里山鄉中正村 56 號",
-      "嘉義縣竹崎鄉中和村奮起湖 178 號",
-      "嘉義市東區中山路 199 號",
-      "嘉義縣番路鄉公田村 1 號"
-    ];
-  } else if (fullSearchStr.includes("台北") || fullSearchStr.includes("信義") || fullSearchStr.includes("萬華") || fullSearchStr.includes("台灣")) {
-    mockAddresses = [
-      "台北市信義區信義路五段 7 號",
-      "台北市萬華區成都路 10 號",
-      "台中市西屯區台灣大道三段 99 號"
-    ];
-  } else {
-    const loc = (trip.location || "").toLowerCase();
-    if (loc.includes("名古屋") || loc.includes("愛知") || loc.includes("nagoya")) {
-      mockAddresses = [
-        "愛知縣名古屋市中區榮 3-5-1",
-        "愛知縣名古屋市中村區名站 1-1-4",
-        "愛知縣名古屋市中區錦 3-15-4"
-      ];
-    } else if (loc.includes("伊勢") || loc.includes("三重") || loc.includes("ise")) {
-      mockAddresses = [
-        "三重縣伊勢市宇治館町 1",
-        "三重縣伊勢市本町 1-2-3"
-      ];
-    } else if (loc.includes("阿里山") || loc.includes("嘉義")) {
-      mockAddresses = [
-        "嘉義縣阿里山鄉中正村 56 號",
-        "嘉義縣竹崎鄉中和村奮起湖 178 號"
-      ];
-    }
-  }
-
-  const currentAddress = addressInput.value.trim();
-  const isDefaultNagoyaAddress = ["愛知縣名古屋市中區榮 3-5-1", "愛知縣名古屋市中村區名站 1-1-4", "愛知縣名古屋市中區錦 3-15-4", "愛知縣名古屋市千種區今池 1-3-2", "愛知縣名古屋市中區大須 2-18-4"].includes(currentAddress);
-  if (!currentAddress || isDefaultNagoyaAddress) {
-    if (mockAddresses.length > 0) {
-      const randomIndex = Math.floor(Math.random() * mockAddresses.length);
-      addressInput.value = mockAddresses[randomIndex];
-    } else {
-      const roadNum = Math.floor(Math.random() * 200) + 1;
-      addressInput.value = `${trip.location || "未知目的地"}市中心路 ${roadNum} 號`;
-    }
-  }
-
-  // 3) Smart Mock Business Hours
-  let predictedHours = "";
-  const nameLower = searchNameForMock.toLowerCase();
-
-  if (nameLower.includes("居酒屋") || nameLower.includes("晚餐") || nameLower.includes("深夜") || nameLower.includes("酒吧") || nameLower.includes("bar") || nameLower.includes("pub") || nameLower.includes("一月家") || nameLower.includes("串燒") || nameLower.includes("燒肉")) {
-    predictedHours = "17:00 - 23:00";
-  } else if (nameLower.includes("日出") || nameLower.includes("晨曦") || nameLower.includes("清晨") || nameLower.includes("觀日") || nameLower.includes("祝山") || nameLower.includes("小笠原")) {
-    predictedHours = "04:30 - 12:00";
-  } else if (nameLower.includes("早餐") || nameLower.includes("早點") || nameLower.includes("早午餐")) {
-    predictedHours = "06:00 - 11:30";
-  } else if (nameLower.includes("租車") || nameLower.includes("牽車") || nameLower.includes("租重機") || nameLower.includes("車行") || nameLower.includes("rental")) {
-    predictedHours = "09:00 - 19:00";
-  } else if (nameLower.includes("咖啡") || nameLower.includes("下午茶") || nameLower.includes("甜點") || nameLower.includes("烘焙") || nameLower.includes("cafe") || nameLower.includes("coffee") || nameLower.includes("下午")) {
-    predictedHours = "10:00 - 19:00";
-  } else if (nameLower.includes("午餐") || nameLower.includes("餐廳") || nameLower.includes("美食") || nameLower.includes("食堂") || nameLower.includes("拉麵") || nameLower.includes("料理") || nameLower.includes("吃")) {
-    predictedHours = "11:00 - 15:00, 17:00 - 21:30";
-  } else if (nameLower.includes("24小時") || nameLower.includes("24h") || nameLower.includes("步道") || nameLower.includes("古道") || nameLower.includes("草原") || nameLower.includes("公園") || nameLower.includes("神宮") || nameLower.includes("內宮") || nameLower.includes("外宮")) {
-    predictedHours = "24小時開放";
-  } else {
-    if (typeGroup === "restaurants") {
-      predictedHours = "11:00 - 15:00, 17:00 - 21:30";
-    } else {
-      predictedHours = Math.random() > 0.4 ? "08:00 - 17:00" : "24小時開放";
-    }
-  }
-
-  const currentHours = hoursInput.value.trim();
-  const isDefaultMockHours = ["08:00 - 17:00", "24小時開放", "11:00 - 15:00, 17:00 - 21:30", "24小時營業", "09:00 - 18:00"].includes(currentHours);
-  if (!currentHours || isDefaultMockHours) {
-    hoursInput.value = predictedHours;
-  }
-
-  if (!titleInput.value && extractedName) {
-    titleInput.value = extractedName;
-  }
-
-  showToast("已依據關鍵字/類別預估並填充商家資訊！", "info");
-}
-
-// 從 Google 地圖 Place 長連結中提取名稱
-function extractPlaceNameFromUrl(url) {
-  try {
-    const decoded = decodeURIComponent(url);
-    const placeMatch = decoded.match(/\/maps\/place\/([^/@]+)/);
-    if (placeMatch && placeMatch[1]) {
-      return placeMatch[1].replace(/\+/g, ' ');
-    }
-  } catch (e) {
-    console.error("Error decoding URL for place name:", e);
-  }
-  return null;
-}
-
 // 編輯單日行程摘要
-function extractPlaceNameFromUrl(url) {
-  try {
-    const decoded = decodeURIComponent(String(url || ""));
-
-    const placeMatch = decoded.match(/\/maps\/place\/([^/@?]+)/);
-    if (placeMatch && placeMatch[1]) {
-      return placeMatch[1].replace(/\+/g, " ").trim();
-    }
-
-    const queryMatch = decoded.match(/[?&]query=([^&]+)/);
-    if (queryMatch && queryMatch[1]) {
-      return queryMatch[1].replace(/\+/g, " ").trim();
-    }
-
-    const qMatch = decoded.match(/[?&]q=([^&]+)/);
-    if (qMatch && qMatch[1]) {
-      return qMatch[1].replace(/\+/g, " ").trim();
-    }
-  } catch (e) {
-    console.error("Error decoding URL for place name:", e);
-  }
-  return null;
-}
-
-function setupAlternativeAutofill() {
-  const urlInput = document.getElementById("a-mapsurl");
-  const url = urlInput.value.trim();
-  if (!url) return;
-
-  const addressInput = document.getElementById("a-address");
-  const ratingInput = document.getElementById("a-rating");
-  const titleInput = document.getElementById("a-name");
-  const hoursInput = document.getElementById("a-hours");
-  const subtypeInput = document.getElementById("a-subtype");
-  const typeGroup = document.getElementById("alt-type-group").value;
-  const trip = trips.find(t => t.id === activeTripId);
-  if (!trip) return;
-
-  const extractedName = extractPlaceNameFromUrl(url);
-  const urlLower = url.toLowerCase();
-  const searchName = (subtypeInput.value || titleInput.value || extractedName || "").trim().toLowerCase();
-
-  let foundSpot = LOCAL_GEO_DATABASE.find(item => {
-    if (urlLower) {
-      const hasUrlKey = item.keys.some(k => k.length >= 6 && urlLower.includes(k.toLowerCase()));
-      if (hasUrlKey) return true;
-    }
-    if (searchName) {
-      const hasTitleKey = item.keys.some(k => k.length >= 2 && (searchName.includes(k.toLowerCase()) || k.toLowerCase().includes(searchName)));
-      if (hasTitleKey) return true;
-    }
-    return false;
-  });
-
-  if (!foundSpot) {
-    const alt = trip.alternativeSpots || { sights: [], restaurants: [] };
-    const allSpots = [...alt.sights, ...alt.restaurants];
-    foundSpot = allSpots.find(spot => spot.mapsUrl && spot.mapsUrl.trim() === url);
-
-    if (!foundSpot && extractedName) {
-      const extractedLower = extractedName.toLowerCase();
-      foundSpot = allSpots.find(spot => {
-        const nameMatched = spot.name && spot.name.toLowerCase().includes(extractedLower);
-        const subtypeMatched = spot.subtype && spot.subtype.toLowerCase().includes(extractedLower);
-        return nameMatched || subtypeMatched;
-      });
-    }
-  }
-
-  if (foundSpot) {
-    addressInput.value = foundSpot.address || "";
-    ratingInput.value = foundSpot.rating || "";
-    hoursInput.value = foundSpot.hours || "";
-
-    if (typeGroup === "restaurants") {
-      if (foundSpot.name) {
-        subtypeInput.value = foundSpot.name;
-      } else if (extractedName) {
-        subtypeInput.value = extractedName;
-      }
-
-      if (!titleInput.value || titleInput.value.includes("maps.app.goo.gl") || titleInput.value.startsWith("http")) {
-        titleInput.value = foundSpot.subtype || inferRestaurantThemeFromPlaceName(foundSpot.name || extractedName || "") || foundSpot.name || "";
-      }
-    } else {
-      if (foundSpot.name && (!titleInput.value || titleInput.value.includes("maps.app.goo.gl") || titleInput.value.startsWith("http"))) {
-        titleInput.value = foundSpot.name;
-      }
-
-      if (foundSpot.subtype) {
-        subtypeInput.value = foundSpot.subtype;
-      } else if (foundSpot.type) {
-        subtypeInput.value = foundSpot.type === "food" ? "美食餐廳" : "觀光景點";
-      }
-    }
-
-    showToast(`已自動帶入 ${foundSpot.name || "店家"} 的資料`, "success");
-    return;
-  }
-
-  if (!ratingInput.value || ratingInput.value.startsWith("⭐")) {
-    const score = (4.2 + Math.random() * 0.7).toFixed(1);
-    const reviews = Math.floor(Math.random() * 7500) + 500;
-    ratingInput.value = `⭐ ${score} (${reviews.toLocaleString()} 則評論)`;
-  }
-
-  if (!addressInput.value.trim()) {
-    if (trip.location && trip.location.includes("台南")) {
-      addressInput.value = "台南市中西區海安路二段附近";
-    } else if (trip.location) {
-      addressInput.value = `${trip.location} 附近`;
-    }
-  }
-
-  if (!hoursInput.value.trim()) {
-    hoursInput.value = typeGroup === "restaurants" ? "11:00 - 15:00, 17:00 - 21:30" : "08:00 - 17:00";
-  }
-
-  if (typeGroup === "restaurants") {
-    if (extractedName && !subtypeInput.value) {
-      subtypeInput.value = extractedName;
-    }
-    if (!titleInput.value && extractedName) {
-      titleInput.value = inferRestaurantThemeFromPlaceName(extractedName) || extractedName;
-    }
-  } else if (!titleInput.value && extractedName) {
-    titleInput.value = extractedName;
-  }
-
-  showToast("已依 Google Maps 連結嘗試帶入資料，請再檢查一次內容。", "info");
-}
-
-function extractPlaceNameFromUrl(url) {
-  try {
-    const decoded = decodeURIComponent(String(url || ""));
-
-    const placeMatch = decoded.match(/\/maps\/place\/([^/@?]+)/);
-    if (placeMatch && placeMatch[1]) {
-      return placeMatch[1].replace(/\+/g, " ").trim();
-    }
-
-    const queryMatch = decoded.match(/[?&]query=([^&]+)/);
-    if (queryMatch && queryMatch[1]) {
-      return queryMatch[1].replace(/\+/g, " ").trim();
-    }
-
-    const qMatch = decoded.match(/[?&]q=([^&]+)/);
-    if (qMatch && qMatch[1]) {
-      return qMatch[1].replace(/\+/g, " ").trim();
-    }
-  } catch (e) {
-    console.error("Error decoding URL for place name:", e);
-  }
-  return null;
-}
-
-function setupScheduleAutofill() {
-  const urlInput = document.getElementById("s-maps-url");
-  const url = urlInput.value.trim();
-  if (!url) return;
-
-  const addressInput = document.getElementById("s-address");
-  const ratingInput = document.getElementById("s-rating");
-  const titleInput = document.getElementById("s-title");
-  const hoursInput = document.getElementById("s-hours");
-  const typeSelect = document.getElementById("s-type");
-  const trip = trips.find(t => t.id === activeTripId);
-  if (!trip) return;
-
-  const extractedName = extractPlaceNameFromUrl(url);
-  const urlLower = url.toLowerCase();
-  const searchTitle = (titleInput.value || extractedName || "").trim().toLowerCase();
-  const alt = trip.alternativeSpots || { sights: [], restaurants: [] };
-  const allSpots = [...alt.sights, ...alt.restaurants];
-
-  let foundSpot = LOCAL_GEO_DATABASE.find(item => {
-    if (urlLower) {
-      const hasUrlKey = item.keys.some(k => k.length >= 6 && urlLower.includes(k.toLowerCase()));
-      if (hasUrlKey) return true;
-    }
-    if (searchTitle) {
-      const hasTitleKey = item.keys.some(k => k.length >= 2 && (searchTitle.includes(k.toLowerCase()) || k.toLowerCase().includes(searchTitle)));
-      if (hasTitleKey) return true;
-    }
-    return false;
-  });
-
-  if (!foundSpot) {
-    foundSpot = allSpots.find(spot => spot.mapsUrl && spot.mapsUrl.trim() === url);
-  }
-  if (!foundSpot && extractedName) {
-    const extractedLower = extractedName.toLowerCase();
-    foundSpot = allSpots.find(spot => spot.name && spot.name.toLowerCase().includes(extractedLower));
-  }
-
-  if (foundSpot) {
-    addressInput.value = foundSpot.address || "";
-    ratingInput.value = foundSpot.rating || "";
-    hoursInput.value = foundSpot.hours || "";
-    if (foundSpot.name && (!titleInput.value || titleInput.value.includes("maps.app.goo.gl") || titleInput.value.startsWith("http"))) {
-      titleInput.value = foundSpot.name;
-    }
-    if (foundSpot.type && typeSelect) {
-      typeSelect.value = foundSpot.type;
-      typeSelect.dispatchEvent(new Event("change"));
-    }
-    showToast(`已自動帶入 ${foundSpot.name || "地點"} 的資料`, "success");
-    return;
-  }
-
-  if (!titleInput.value && extractedName) {
-    titleInput.value = extractedName;
-  }
-  if (!ratingInput.value) {
-    const score = (4.2 + Math.random() * 0.7).toFixed(1);
-    const reviews = Math.floor(Math.random() * 7500) + 500;
-    ratingInput.value = `⭐ ${score} (${reviews.toLocaleString()} 則評論)`;
-  }
-  if (!hoursInput.value) {
-    hoursInput.value = "08:00 - 17:00";
-  }
-  if (!addressInput.value && trip.location) {
-    addressInput.value = `${trip.location} 附近`;
-  }
-  showToast("已依 Google Maps 連結嘗試帶入資料，請再檢查一次內容。", "info");
-}
-
-function setupAlternativeAutofill() {
-  const urlInput = document.getElementById("a-mapsurl");
-  const url = urlInput.value.trim();
-  if (!url) return;
-
-  const addressInput = document.getElementById("a-address");
-  const ratingInput = document.getElementById("a-rating");
-  const titleInput = document.getElementById("a-name");
-  const hoursInput = document.getElementById("a-hours");
-  const subtypeInput = document.getElementById("a-subtype");
-  const typeGroup = document.getElementById("alt-type-group").value;
-  const trip = trips.find(t => t.id === activeTripId);
-  if (!trip) return;
-
-  const extractedName = extractPlaceNameFromUrl(url);
-  const urlLower = url.toLowerCase();
-  const searchName = (subtypeInput.value || titleInput.value || extractedName || "").trim().toLowerCase();
-
-  let foundSpot = LOCAL_GEO_DATABASE.find(item => {
-    if (urlLower) {
-      const hasUrlKey = item.keys.some(k => k.length >= 6 && urlLower.includes(k.toLowerCase()));
-      if (hasUrlKey) return true;
-    }
-    if (searchName) {
-      const hasTitleKey = item.keys.some(k => k.length >= 2 && (searchName.includes(k.toLowerCase()) || k.toLowerCase().includes(searchName)));
-      if (hasTitleKey) return true;
-    }
-    return false;
-  });
-
-  if (!foundSpot) {
-    const alt = trip.alternativeSpots || { sights: [], restaurants: [] };
-    const allSpots = [...alt.sights, ...alt.restaurants];
-    foundSpot = allSpots.find(spot => spot.mapsUrl && spot.mapsUrl.trim() === url);
-
-    if (!foundSpot && extractedName) {
-      const extractedLower = extractedName.toLowerCase();
-      foundSpot = allSpots.find(spot => {
-        const nameMatched = spot.name && spot.name.toLowerCase().includes(extractedLower);
-        const subtypeMatched = spot.subtype && spot.subtype.toLowerCase().includes(extractedLower);
-        return nameMatched || subtypeMatched;
-      });
-    }
-  }
-
-  if (foundSpot) {
-    addressInput.value = foundSpot.address || "";
-    ratingInput.value = foundSpot.rating || "";
-    hoursInput.value = foundSpot.hours || "";
-
-    if (typeGroup === "restaurants") {
-      if (foundSpot.name) {
-        subtypeInput.value = foundSpot.name;
-      } else if (extractedName) {
-        subtypeInput.value = extractedName;
-      }
-
-      if (!titleInput.value || titleInput.value.includes("maps.app.goo.gl") || titleInput.value.startsWith("http")) {
-        titleInput.value = foundSpot.subtype || inferRestaurantThemeFromPlaceName(foundSpot.name || extractedName || "") || foundSpot.name || "";
-      }
-    } else {
-      if (foundSpot.name && (!titleInput.value || titleInput.value.includes("maps.app.goo.gl") || titleInput.value.startsWith("http"))) {
-        titleInput.value = foundSpot.name;
-      }
-      if (foundSpot.subtype) {
-        subtypeInput.value = foundSpot.subtype;
-      } else if (foundSpot.type) {
-        subtypeInput.value = foundSpot.type === "food" ? "美食餐廳" : "觀光景點";
-      }
-    }
-
-    showToast(`已自動帶入 ${foundSpot.name || "店家"} 的資料`, "success");
-    return;
-  }
-
-  if (!ratingInput.value) {
-    const score = (4.2 + Math.random() * 0.7).toFixed(1);
-    const reviews = Math.floor(Math.random() * 7500) + 500;
-    ratingInput.value = `⭐ ${score} (${reviews.toLocaleString()} 則評論)`;
-  }
-  if (!addressInput.value && trip.location) {
-    addressInput.value = trip.location.includes("台南") ? "台南市中西區海安路二段附近" : `${trip.location} 附近`;
-  }
-  if (!hoursInput.value) {
-    hoursInput.value = typeGroup === "restaurants" ? "11:00 - 15:00, 17:00 - 21:30" : "08:00 - 17:00";
-  }
-
-  if (typeGroup === "restaurants") {
-    if (extractedName && !subtypeInput.value) {
-      subtypeInput.value = extractedName;
-    }
-    if (!titleInput.value && extractedName) {
-      titleInput.value = inferRestaurantThemeFromPlaceName(extractedName) || extractedName;
-    }
-  } else if (!titleInput.value && extractedName) {
-    titleInput.value = extractedName;
-  }
-
-  showToast("已依 Google Maps 連結嘗試帶入資料，請再檢查一次內容。", "info");
-}
+// 貼上 Google 地圖連結後帶入名稱與地址；行程與備案共用同一份流程
+const MAPS_LINK_ERRORS = {
+  not_google_maps: "這不是 Google 地圖連結。請在 Google 地圖按「分享」，再複製連結貼上。",
+  short_link_dead: "這個短連結已失效或不完整，請回 Google 地圖重新複製。",
+  directions: "這是路線連結。請打開單一地點，再複製它的分享連結。",
+  saved_list: "這是地點清單連結。請打開清單裡的單一地點，再複製它的分享連結。",
+  custom_map: "這是自訂地圖連結。請打開單一地點，再複製它的分享連結。",
+  street_view: "這是街景連結。請回到地點頁面，再複製它的分享連結。",
+  no_place: "這個連結裡沒有地點資料。請在 Google 地圖打開該地點，再複製分享連結。",
+  lookup_failed: "目前讀不到這個連結，可能是離線或連線逾時。請稍後再貼一次，或手動填寫。"
+};
 
 function canReplaceAutofillValue(value) {
   const text = String(value || "").trim();
@@ -8398,454 +7704,143 @@ function canReplaceAutofillValue(value) {
   return /^https?:\/\//i.test(text) || /maps\.app\.goo\.gl/i.test(text);
 }
 
-function isGoogleShortMapsUrl(url) {
-  return /https?:\/\/maps\.app\.goo\.gl\//i.test(String(url || "").trim());
+function setMapsAutofillStatus(form, message, state = "") {
+  const status = document.getElementById(form.statusId);
+  if (!status) return;
+  status.textContent = message;
+  status.dataset.state = state;
 }
 
-function findSpotByUrlOrName(url, searchName, trip, options = {}) {
-  const urlLower = normalizeMapsUrl(url);
-  const nameLower = normalizeSearchText(searchName);
-  const typeGroup = options.typeGroup || null;
+// 開啟表單、欄位填好後呼叫：原有的連結和內容都視為使用者自己的
+function resetMapsAutofill(form) {
+  clearTimeout(form.timer);
+  form.timer = 0;
+  form.requestId += 1;
+  form.handledUrl = document.getElementById(form.urlId).value.trim();
+  form.written = {};
+  setMapsAutofillStatus(form, "");
+}
 
-  const alt = trip?.alternativeSpots || { sights: [], restaurants: [] };
-  const tripScopedSpots = typeGroup
-    ? (alt[typeGroup] || []).map(item => normalizePlaceCandidate(item, typeGroup))
-    : [
-        ...(alt.sights || []).map(item => normalizePlaceCandidate(item, "sights")),
-        ...(alt.restaurants || []).map(item => normalizePlaceCandidate(item, "restaurants"))
-      ];
-  const scopedSpots = [...tripScopedSpots, ...collectKnownPlacePool(typeGroup)];
+// 貼上或輸入一律重查，即使是同一個連結；只有離開欄位時才略過查過的連結
+function queueMapsAutofill(form) {
+  clearTimeout(form.timer);
+  form.handledUrl = null;
+  form.requestId += 1;
+  form.timer = setTimeout(() => runMapsAutofill(form), MAPS_AUTOFILL_DELAY_MS);
+}
 
-  let foundSpot = null;
+function findSavedPlaceByUrl(url) {
+  const key = normalizeMapsUrl(url);
+  return LOCAL_GEO_DATABASE.find(item => item.keys.some(entry => entry.length >= 6 && key.includes(entry.toLowerCase())))
+    || collectKnownPlacePool().find(place => place.address && normalizeMapsUrl(place.mapsUrl) === key)
+    || null;
+}
 
-  if (urlLower) {
-    foundSpot = LOCAL_GEO_DATABASE.find(item =>
-      item.keys.some(key => {
-        const normalizedKey = String(key || "").trim().toLowerCase();
-        return normalizedKey.length >= 6 && urlLower.includes(normalizedKey);
-      })
-    );
-    if (foundSpot) return foundSpot;
+async function fetchMapsPlace(url) {
+  const tools = window.VoyageDailyTools;
+  const local = tools.parseMapsLink(url);
+  const isShort = tools.mapsLinkKind(url) === "short";
+  if (local.reason && !isShort) return { ok: false, reason: local.reason };
+  const fromLink = { ok: true, name: local.name, address: local.address, hasPoint: Boolean(local.point), approximate: local.approximate };
+  if (!isShort && (local.address || !local.point)) return fromLink;
+  if (mapsPlaceCache.has(url)) return mapsPlaceCache.get(url);
 
-    foundSpot = scopedSpots.find(spot => normalizeMapsUrl(spot.mapsUrl) === urlLower);
-    if (foundSpot) return foundSpot;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), GOOGLE_PLACE_LOOKUP_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${GOOGLE_PLACE_LOOKUP_ENDPOINT}?url=${encodeURIComponent(url)}`, {
+      headers: { "Accept": "application/json" },
+      signal: controller.signal
+    });
+    const data = await response.json();
+    if (!data.ok) throw new Error(data.reason || "lookup_failed");
+    const place = {
+      ok: true,
+      name: String(data.name || "").trim(),
+      address: String(data.address || "").trim(),
+      addressSource: data.addressSource,
+      hasPoint: Number.isFinite(data.lat) && Number.isFinite(data.lng),
+      approximate: data.approximate === true,
+      resolvedUrl: String(data.resolvedUrl || "")
+    };
+    if (place.address) mapsPlaceCache.set(url, place);
+    return place;
+  } catch (error) {
+    if (!isShort) return fromLink;
+    return { ok: false, reason: MAPS_LINK_ERRORS[error.message] ? error.message : "lookup_failed" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function runMapsAutofill(form) {
+  clearTimeout(form.timer);
+  form.timer = 0;
+  const urlInput = document.getElementById(form.urlId);
+  const inputs = { name: document.getElementById(form.nameId), address: document.getElementById(form.addressId) };
+  const url = urlInput.value.trim();
+  if (url === form.handledUrl) return;
+  form.handledUrl = url;
+  const requestId = ++form.requestId;
+
+  // 換了連結：先收回上一個連結帶入、使用者沒改過的內容，避免新連結配到舊地址
+  Object.entries(inputs).forEach(([field, input]) => {
+    if (form.written[field] && input.value === form.written[field]) input.value = "";
+  });
+  form.written = {};
+  if (!url) return setMapsAutofillStatus(form, "");
+
+  setMapsAutofillStatus(form, "正在讀取 Google 地圖連結…", "loading");
+  let place = await fetchMapsPlace(url);
+  if (requestId !== form.requestId || urlInput.value.trim() !== url) return;
+
+  const notes = [];
+  if (!place.ok) {
+    const saved = place.reason === "lookup_failed" ? findSavedPlaceByUrl(url) : null;
+    if (place.reason === "lookup_failed") form.handledUrl = "";
+    if (!saved) return setMapsAutofillStatus(form, MAPS_LINK_ERRORS[place.reason], "error");
+    notes.push("目前連不上地圖服務，改用你先前存過的資料。");
+    place = { ok: true, name: saved.name, address: saved.address, hasPoint: false };
   }
 
-  if (!nameLower) return null;
-
-  foundSpot = LOCAL_GEO_DATABASE.find(item =>
-    item.keys.some(key => {
-      const normalizedKey = String(key || "").trim().toLowerCase();
-      return normalizedKey.length >= 3 && (nameLower.includes(normalizedKey) || normalizedKey.includes(nameLower));
-    })
-  );
-  if (foundSpot) return foundSpot;
-
-  foundSpot = scopedSpots.find(spot => {
-    const candidateValues = [spot.lookupName, spot.name, spot.subtype]
-      .map(value => normalizeSearchText(value))
-      .filter(Boolean);
-    return candidateValues.some(value => nameLower.includes(value) || value.includes(nameLower));
+  const filled = [];
+  const kept = [];
+  [["name", "名稱"], ["address", "地址"]].forEach(([field, label]) => {
+    const input = inputs[field];
+    if (!place[field] || input.value.trim() === place[field]) return;
+    if (!canReplaceAutofillValue(input.value)) {
+      kept.push(label);
+      return;
+    }
+    input.value = place[field];
+    form.written[field] = place[field];
+    filled.push(label);
   });
 
-  return foundSpot || null;
+  // 短連結展開後才帶有座標；存完整連結，導航就能直接用座標
+  if (place.resolvedUrl && url !== place.resolvedUrl && window.VoyageDailyTools.parseMapsLink(place.resolvedUrl).point) {
+    urlInput.value = place.resolvedUrl;
+    form.handledUrl = place.resolvedUrl;
+  }
+
+  if (filled.length) notes.push(`已帶入${filled.join("和")}。`);
+  if (kept.length) notes.push(`原有的${kept.join("和")}已保留，沒有覆蓋；要改用連結的資料，請清空該欄再貼一次。`);
+  if (place.approximate) notes.push("這個連結只有地圖畫面的中心位置，請確認是不是你要的地點。");
+  if (!inputs.name.value.trim()) notes.push("連結裡分不出店名，請手動填寫。");
+  if (!inputs.address.value.trim()) {
+    notes.push(`找不到可確認的地址，請手動填寫；導航會改用${place.hasPoint ? "座標" : "名稱搜尋"}。`);
+  }
+  if (place.addressSource === "osm" && form.written.address) notes.push("地址由 OpenStreetMap 依座標查得，請確認門牌。");
+  const complete = inputs.name.value.trim() && inputs.address.value.trim() && !place.approximate;
+  setMapsAutofillStatus(form, notes.join("") || "名稱和地址已是這個地點的資料。", complete ? "success" : "notice");
 }
 
 function setupScheduleAutofill() {
-  const urlInput = document.getElementById("s-maps-url");
-  const url = urlInput.value.trim();
-  if (!url) return;
-
-  const addressInput = document.getElementById("s-address");
-  const ratingInput = document.getElementById("s-rating");
-  const titleInput = document.getElementById("s-title");
-  const hoursInput = document.getElementById("s-hours");
-  const typeSelect = document.getElementById("s-type");
-  const trip = trips.find(t => t.id === activeTripId);
-  if (!trip) return;
-
-  const extractedName = extractPlaceNameFromUrl(url);
-  const foundSpot = findSpotByUrlOrName(url, titleInput.value || extractedName, trip);
-  const isShortGoogleLink = isGoogleShortMapsUrl(url);
-
-  if (foundSpot) {
-    if (foundSpot.address) addressInput.value = foundSpot.address;
-    if (foundSpot.rating) ratingInput.value = matchRatingSelectValue(foundSpot.rating);
-    if (foundSpot.hours) hoursInput.value = foundSpot.hours;
-    if (foundSpot.name && canReplaceAutofillValue(titleInput.value)) {
-      titleInput.value = foundSpot.name;
-    }
-    if (foundSpot.type && typeSelect) {
-      typeSelect.value = foundSpot.type;
-      typeSelect.dispatchEvent(new Event("change"));
-    }
-    showToast(`已帶入「${foundSpot.name || "此地點"}」的已知資料。`, "success");
-    return;
-  }
-
-  if (extractedName && !titleInput.value) {
-    titleInput.value = extractedName;
-    showToast("已從 Google Maps 連結帶入地點名稱，其餘資訊請再手動確認。", "info");
-    return;
-  }
-
-  if (isShortGoogleLink) {
-    showToast("這是 Google Maps 短網址，暫時無法穩定讀出名稱與營業時間。建議先打開地圖，再貼上展開後的完整網址。", "info");
-    return;
-  }
-
-  showToast("目前只能先帶入部分資訊；營業時間、評分與地址請再手動確認。", "info");
+  return runMapsAutofill(scheduleMapsAutofill);
 }
 
 function setupAlternativeAutofill() {
-  const urlInput = document.getElementById("a-mapsurl");
-  const url = urlInput.value.trim();
-  if (!url) return;
-
-  const addressInput = document.getElementById("a-address");
-  const ratingInput = document.getElementById("a-rating");
-  const titleInput = document.getElementById("a-name");
-  const hoursInput = document.getElementById("a-hours");
-  const subtypeInput = document.getElementById("a-subtype");
-  const typeGroup = document.getElementById("alt-type-group").value;
-  const trip = trips.find(t => t.id === activeTripId);
-  if (!trip) return;
-
-  const extractedName = extractPlaceNameFromUrl(url);
-  const lookupName = typeGroup === "restaurants"
-    ? (subtypeInput.value || extractedName || "")
-    : (titleInput.value || extractedName || "");
-  const foundSpot = findSpotByUrlOrName(url, lookupName, trip, { typeGroup });
-  const isShortGoogleLink = isGoogleShortMapsUrl(url);
-
-  if (foundSpot) {
-    if (foundSpot.address) addressInput.value = foundSpot.address;
-    if (foundSpot.rating) ratingInput.value = matchRatingSelectValue(foundSpot.rating);
-    if (foundSpot.hours) hoursInput.value = foundSpot.hours;
-
-    if (typeGroup === "restaurants") {
-      if (foundSpot.name) {
-        subtypeInput.value = foundSpot.name;
-      }
-      if (canReplaceAutofillValue(titleInput.value)) {
-        titleInput.value = foundSpot.subtype || inferRestaurantThemeFromPlaceName(foundSpot.name || extractedName || "") || "";
-      }
-    } else {
-      if (foundSpot.name && canReplaceAutofillValue(titleInput.value)) {
-        titleInput.value = foundSpot.name;
-      }
-      if (foundSpot.subtype) {
-        subtypeInput.value = foundSpot.subtype;
-      } else if (foundSpot.type) {
-        subtypeInput.value = foundSpot.type === "food" ? "美食餐廳" : "景點行程";
-      }
-    }
-
-    showToast(`已帶入「${foundSpot.name || "此備案"}」的已知資料。`, "success");
-    return;
-  }
-
-  if (typeGroup === "restaurants" && extractedName) {
-    if (!subtypeInput.value) {
-      titleInput.value = extractedName;
-    }
-    if (!titleInput.value) {
-      titleInput.value = inferRestaurantThemeFromPlaceName(extractedName) || "美食清單";
-    }
-    showToast("已從 Google Maps 連結帶入餐廳名稱與主題；若這次補完地址、評分、營業時間並儲存，下次就會自動記住。", "info");
-    return;
-  }
-
-  if (extractedName && !titleInput.value) {
-    titleInput.value = extractedName;
-    showToast("已從 Google Maps 連結帶入名稱；若這次補完資料並儲存，下次就會自動記住。", "info");
-    return;
-  }
-
-  if (isShortGoogleLink) {
-    showToast("這是 Google Maps 短網址，暫時無法穩定讀出店名與營業時間。建議先打開地圖，再貼上展開後的完整網址。", "info");
-    return;
-  }
-
-  showToast("目前還沒有這家店的已記住資料，建議先手動補上並儲存；之後再貼同一家就能自動帶入。", "info");
-}
-
-function normalizeGooglePlaceResponse(data) {
-  if (!data || typeof data !== "object") return null;
-
-  const normalized = {
-    name: String(data.name || "").trim(),
-    address: String(data.address || "").trim(),
-    rating: String(data.rating || "").trim(),
-    hours: String(data.hours || "").trim(),
-    category: String(data.category || "").trim(),
-    resolvedUrl: String(data.resolvedUrl || data.finalUrl || "").trim(),
-    source: String(data.source || "").trim()
-  };
-
-  if (!normalized.name && !normalized.address && !normalized.rating && !normalized.hours) {
-    return null;
-  }
-
-  return normalized;
-}
-
-function isSuspiciousAutofillAddress(value) {
-  const text = String(value || "").trim();
-  if (!text) return true;
-  if (text.length < 2 || text.length > 160) return true;
-  if (/https?:\/\//i.test(text)) return true;
-  if (/^(?:ip(?:v[46])?\s*address|access denied|forbidden|service unavailable|too many requests|request failed|error|captcha)\b/i.test(text)) {
-    return true;
-  }
-  if (/\b(?:generated by|cloudflare|unusual traffic|automated queries|not a robot)\b/i.test(text)) {
-    return true;
-  }
-  if (/^[0-9a-f:.]+\s*[!=]/i.test(text)) return true;
-  return false;
-}
-
-function sanitizeAutofillAddress(value) {
-  const text = String(value || "").trim();
-  return isSuspiciousAutofillAddress(text) ? "" : text;
-}
-
-async function fetchGooglePlaceDetails(url) {
-  const normalizedUrl = normalizeMapsUrl(url);
-  if (!normalizedUrl) return null;
-
-  if (googlePlaceLookupCache.has(normalizedUrl)) {
-    return googlePlaceLookupCache.get(normalizedUrl);
-  }
-
-  const requestPromise = (async () => {
-    try {
-      const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), GOOGLE_PLACE_LOOKUP_TIMEOUT_MS);
-
-      try {
-        const response = await fetch(`${GOOGLE_PLACE_LOOKUP_ENDPOINT}?url=${encodeURIComponent(url)}`, {
-          method: "GET",
-          headers: { "Accept": "application/json" },
-          signal: controller.signal
-        });
-
-        if (!response.ok) return null;
-        const normalized = normalizeGooglePlaceResponse(await response.json());
-        if (normalized) {
-          normalized.address = sanitizeAutofillAddress(normalized.address);
-        }
-        return normalized;
-      } finally {
-        window.clearTimeout(timer);
-      }
-    } catch (error) {
-      return null;
-    }
-  })();
-
-  googlePlaceLookupCache.set(normalizedUrl, requestPromise);
-  return requestPromise;
-}
-
-function buildPlaceMatchFromRemote(details, typeGroup = "") {
-  if (!details) return null;
-
-  if (typeGroup === "restaurants") {
-    const restaurantName = String(details.name || "").trim();
-    return normalizePlaceCandidate({
-      name: restaurantName,
-      subtype: inferRestaurantThemeFromPlaceName(restaurantName) || "美食清單",
-      mapsUrl: details.resolvedUrl || "",
-      address: details.address || "",
-      rating: details.rating || "",
-      hours: details.hours || "",
-      lookupName: restaurantName,
-      source: details.source || "remote"
-    }, "restaurants");
-  }
-
-  return normalizePlaceCandidate({
-    name: details.name || "",
-    subtype: details.category || "",
-    mapsUrl: details.resolvedUrl || "",
-    address: details.address || "",
-    rating: details.rating || "",
-    hours: details.hours || "",
-    lookupName: details.name || "",
-    source: details.source || "remote"
-  }, typeGroup || "sights");
-}
-
-function mergePlaceMatchDetails(existingMatch, remoteMatch) {
-  if (!existingMatch) return remoteMatch;
-  if (!remoteMatch) return existingMatch;
-
-  return {
-    ...existingMatch,
-    ...remoteMatch,
-    name: remoteMatch.name || existingMatch.name || "",
-    subtype: remoteMatch.subtype || existingMatch.subtype || "",
-    mapsUrl: remoteMatch.mapsUrl || existingMatch.mapsUrl || "",
-    address: remoteMatch.address || existingMatch.address || "",
-    rating: remoteMatch.rating || existingMatch.rating || "",
-    hours: remoteMatch.hours || existingMatch.hours || "",
-    lookupName: remoteMatch.lookupName || existingMatch.lookupName || "",
-    source: remoteMatch.source || existingMatch.source || "",
-    type: remoteMatch.type || existingMatch.type || "",
-    typeGroup: remoteMatch.typeGroup || existingMatch.typeGroup || ""
-  };
-}
-
-function rememberRemotePlaceDetails(remoteMatch, fallbackUrl = "") {
-  if (!remoteMatch) return;
-  rememberKnownPlace({
-    name: remoteMatch.typeGroup === "restaurants" ? remoteMatch.subtype : remoteMatch.name,
-    subtype: remoteMatch.typeGroup === "restaurants" ? remoteMatch.name : remoteMatch.subtype,
-    mapsUrl: remoteMatch.mapsUrl || fallbackUrl,
-    address: remoteMatch.address || "",
-    rating: remoteMatch.rating || "",
-    hours: remoteMatch.hours || ""
-  }, remoteMatch.typeGroup || "");
-}
-
-function applyPlaceMatchToScheduleForm(match, fields) {
-  if (!match) return false;
-
-  if (match.address && !fields.addressInput.value) fields.addressInput.value = match.address;
-  if (match.rating && !fields.ratingInput.value) fields.ratingInput.value = match.rating;
-  if (match.hours && !fields.hoursInput.value) fields.hoursInput.value = match.hours;
-  if (match.name && canReplaceAutofillValue(fields.titleInput.value)) {
-    fields.titleInput.value = match.name;
-  }
-  if (match.type && fields.typeSelect) {
-    fields.typeSelect.value = match.type;
-    fields.typeSelect.dispatchEvent(new Event("change"));
-  }
-
-  return true;
-}
-
-function applyPlaceMatchToAlternativeForm(match, typeGroup, fields, extractedName) {
-  if (!match) return false;
-
-  if (match.address && !fields.addressInput.value) fields.addressInput.value = match.address;
-  if (match.rating && !fields.ratingInput.value) fields.ratingInput.value = match.rating;
-  if (match.hours && !fields.hoursInput.value) fields.hoursInput.value = match.hours;
-
-  if (typeGroup === "restaurants") {
-    if (match.name && !fields.subtypeInput.value) {
-      fields.subtypeInput.value = match.name;
-    }
-    if (canReplaceAutofillValue(fields.titleInput.value) || !fields.titleInput.value) {
-      fields.titleInput.value = match.subtype || inferRestaurantThemeFromPlaceName(match.name || extractedName || "") || "美食清單";
-      fields.titleInput.value = match.name || inferRestaurantThemeFromPlaceName(match.subtype || extractedName || "") || "美食清單";
-    }
-  } else {
-    if (match.name && canReplaceAutofillValue(fields.titleInput.value)) {
-      fields.titleInput.value = match.name;
-    }
-    if (match.subtype && !fields.subtypeInput.value) {
-      fields.subtypeInput.value = match.subtype;
-    }
-  }
-
-  return true;
-}
-
-async function setupScheduleAutofill() {
-  const urlInput = document.getElementById("s-maps-url");
-  const url = urlInput.value.trim();
-  if (!url) return;
-
-  const addressInput = document.getElementById("s-address");
-  const trip = trips.find(t => t.id === activeTripId);
-  if (!trip || !addressInput) return;
-
-  const requestId = ++scheduleAutofillRequestId;
-  const foundSpot = findSpotByUrlOrName(url, "", trip);
-  const cachedAddress = sanitizeAutofillAddress(foundSpot?.address);
-  if (cachedAddress && !addressInput.value) {
-    addressInput.value = cachedAddress;
-  }
-
-  const remoteDetails = await fetchGooglePlaceDetails(url);
-  if (requestId !== scheduleAutofillRequestId || urlInput.value.trim() !== url) return;
-
-  const remoteAddress = sanitizeAutofillAddress(remoteDetails?.address);
-  if (remoteAddress) {
-    addressInput.value = remoteAddress;
-    rememberKnownPlace({
-      name: "",
-      subtype: "",
-      mapsUrl: url,
-      address: remoteAddress,
-      rating: "",
-      hours: ""
-    });
-    showToast("\u5df2\u5f9e Google Maps \u9023\u7d50\u5e36\u5165\u5730\u5740\u3002", "success");
-    return;
-  }
-
-  if (cachedAddress) {
-    showToast("\u5df2\u5e36\u5165\u5148\u524d\u8a18\u4f4f\u7684\u5730\u5740\u3002", "info");
-    return;
-  }
-
-  if (isGoogleShortMapsUrl(url)) {
-    showToast("\u9019\u500b Google Maps \u77ed\u7db2\u5740\u76ee\u524d\u6c92\u6709\u76f4\u63a5\u63d0\u4f9b\u53ef\u7528\u5730\u5740\uff0c\u5df2\u7565\u904e\u81ea\u52d5\u5e36\u5165\u3002", "info");
-    return;
-  }
-
-  showToast("\u76ee\u524d\u7121\u6cd5\u5f9e\u9019\u500b Google Maps \u9023\u7d50\u5e36\u5165\u5730\u5740\uff0c\u8acb\u624b\u52d5\u88dc\u4e0a\u3002", "info");
-}
-
-async function setupAlternativeAutofill() {
-  const urlInput = document.getElementById("a-mapsurl");
-  const url = urlInput.value.trim();
-  if (!url) return;
-
-  const addressInput = document.getElementById("a-address");
-  const typeGroup = document.getElementById("alt-type-group").value;
-  const trip = trips.find(t => t.id === activeTripId);
-  if (!trip || !addressInput) return;
-
-  const requestId = ++alternativeAutofillRequestId;
-  const foundSpot = findSpotByUrlOrName(url, "", trip, { typeGroup });
-  const cachedAddress = sanitizeAutofillAddress(foundSpot?.address);
-  if (cachedAddress && !addressInput.value) {
-    addressInput.value = cachedAddress;
-  }
-
-  const remoteDetails = await fetchGooglePlaceDetails(url);
-  if (requestId !== alternativeAutofillRequestId || urlInput.value.trim() !== url) return;
-
-  const remoteAddress = sanitizeAutofillAddress(remoteDetails?.address);
-  if (remoteAddress) {
-    addressInput.value = remoteAddress;
-    rememberKnownPlace({
-      name: "",
-      subtype: "",
-      mapsUrl: url,
-      address: remoteAddress,
-      rating: "",
-      hours: ""
-    }, typeGroup);
-    showToast("已從 Google Maps 連結帶入地址。", "success");
-    return;
-  }
-
-  if (cachedAddress) {
-    showToast("已帶入先前記住的地址。", "info");
-    return;
-  }
-
-  if (isGoogleShortMapsUrl(url)) {
-    showToast("這個 Google Maps 短網址這次沒有成功讀到地址，建議改貼展開後的完整網址。", "info");
-    return;
-  }
-
-  showToast("這次沒有自動抓到地址，您可以先手動貼上。", "info");
+  return runMapsAutofill(alternativeMapsAutofill);
 }
 
 function openDaySummaryModal() {
@@ -8859,54 +7854,6 @@ function openDaySummaryModal() {
   document.getElementById("ds-desc").value = dayData.desc || "";
 
   document.getElementById("day-summary-modal").classList.add("active");
-}
-
-async function setupAlternativeAutofill() {
-  const urlInput = document.getElementById("a-mapsurl");
-  const url = urlInput.value.trim();
-  if (!url) return;
-
-  const addressInput = document.getElementById("a-address");
-  const typeGroup = document.getElementById("alt-type-group").value;
-  const trip = trips.find(t => t.id === activeTripId);
-  if (!trip || !addressInput) return;
-
-  const requestId = ++alternativeAutofillRequestId;
-  const foundSpot = findSpotByUrlOrName(url, "", trip, { typeGroup });
-  const cachedAddress = sanitizeAutofillAddress(foundSpot?.address);
-  if (cachedAddress && !addressInput.value) {
-    addressInput.value = cachedAddress;
-  }
-
-  const remoteDetails = await fetchGooglePlaceDetails(url);
-  if (requestId !== alternativeAutofillRequestId || urlInput.value.trim() !== url) return;
-
-  const remoteAddress = sanitizeAutofillAddress(remoteDetails?.address);
-  if (remoteAddress) {
-    addressInput.value = remoteAddress;
-    rememberKnownPlace({
-      name: "",
-      subtype: "",
-      mapsUrl: url,
-      address: remoteAddress,
-      rating: "",
-      hours: ""
-    }, typeGroup);
-    showToast("\u5df2\u5f9e Google Maps \u9023\u7d50\u5e36\u5165\u5730\u5740\u3002", "success");
-    return;
-  }
-
-  if (cachedAddress) {
-    showToast("\u5df2\u5e36\u5165\u5148\u524d\u8a18\u4f4f\u7684\u5730\u5740\u3002", "info");
-    return;
-  }
-
-  if (isGoogleShortMapsUrl(url)) {
-    showToast("\u9019\u500b Google Maps \u77ed\u7db2\u5740\u76ee\u524d\u6c92\u6709\u76f4\u63a5\u63d0\u4f9b\u53ef\u7528\u5730\u5740\uff0c\u5df2\u7565\u904e\u81ea\u52d5\u5e36\u5165\u3002", "info");
-    return;
-  }
-
-  showToast("\u76ee\u524d\u7121\u6cd5\u5f9e\u9019\u500b Google Maps \u9023\u7d50\u5e36\u5165\u5730\u5740\uff0c\u8acb\u624b\u52d5\u88dc\u4e0a\u3002", "info");
 }
 
 function closeDaySummaryModal() {

@@ -7670,3 +7670,9 @@ html[data-travel-style]:not([data-travel-style="classic"]) .appearance-heading h
 .account-cloud-link-form { display:grid; gap:.5rem; margin-block:.75rem; }
 .account-cloud-invite-link:not([hidden]) { display:grid; gap:.5rem; }
 .ws-time-card-map-btn { min-height: 44px; display: inline-flex; align-items: center; max-width: 100%; }
+.alt-card-map-links { display: flex; flex-wrap: wrap; gap: 0 0.9rem; }
+.alt-card-map-links .expense-map-link { min-height: 44px; }
+.maps-autofill-status { margin: 0.35rem 0 0; font-size: 0.82rem; }
+.maps-autofill-status:empty { margin: 0; }
+.maps-autofill-status[data-state="success"] { color: var(--success); }
+.maps-autofill-status[data-state="error"] { color: var(--danger); }

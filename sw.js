@@ -1,17 +1,17 @@
-const CACHE_NAME = "voyage-book-shell-v120";
+const CACHE_NAME = "voyage-book-shell-v122";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./index.css?v=v59",
+  "./index.css?v=v61",
   "./cloud-sync.css?v=v40",
   "./app-entry.css?v=v35",
   "./mobile-viewport.css?v=v6",
   "./favorites-v2.css?v=v3",
-  "./daily-tools.js?v=v1",
+  "./daily-tools.js?v=v2",
   "./workspace-memory.js?v=v2",
-  "./app.js?v=v67",
+  "./app.js?v=v68",
   "./media-uploader.js?v=v4",
-  "./account-cloud-share.js?v=v18",
+  "./account-cloud-share.js?v=v19",
   "./account-favorites.js?v=v12",
   "./assistant.js?v=v9",
   "./assistant.css?v=v1",

@@ -288,6 +288,15 @@ export function createGuestShareManager(client, options = {}) {
   });
 }
 
+function guestNavigationLinks(item, location) {
+  const mapsUrl = normalizePublicUrl(item.mapsUrl);
+  if (!mapsUrl && !String(item.address || "").trim()) return "";
+  const map = window.VoyageDailyTools?.scheduleNavigation(item, location);
+  const link = (url, label) => `<a class="guest-share-action" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+  return (map ? link(map.url, map.provider === "NAVER" ? "NAVER 地圖" : "導航") : "")
+    + (mapsUrl ? link(mapsUrl, "原地圖連結") : "");
+}
+
 export function renderGuestTrip(result, refreshStatus = "", shareToken = "") {
   const trip = result.trip || {};
   const days = Array.isArray(trip.itinerary?.days) ? trip.itinerary.days : [];
@@ -311,23 +320,20 @@ export function renderGuestTrip(result, refreshStatus = "", shareToken = "") {
         .map(normalizePublicUrl)
         .filter(Boolean);
       const links = [...new Set([...content.links, ...explicitLinks])];
-      const mapsUrl = normalizePublicUrl(item.mapsUrl);
       const address = String(item.address || "").trim();
-      const navigationUrl = mapsUrl || (address
-        ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
-        : "");
+      const navigation = guestNavigationLinks(item, trip.location);
       return `
         <article class="guest-share-item">
           <div class="guest-share-item-time"><time>${escapeHtml(item.time || "時間未定")}</time></div>
           <div class="guest-share-item-body">
             <h4>${escapeHtml(item.title || "未命名行程")}</h4>
             ${content.text ? `<p class="guest-share-item-description">${escapeHtml(content.text).replaceAll("\n", "<br>")}</p>` : ""}
-            ${address ? `
+            ${address || navigation ? `
               <div class="guest-share-address-row">
-                <span>📍 ${escapeHtml(address)}</span>
+                <span>${address ? `📍 ${escapeHtml(address)}` : "📍 地圖位置"}</span>
                 <div class="guest-share-address-actions">
-                  <button type="button" class="guest-share-action" data-copy-address="${escapeHtml(address)}">複製</button>
-                  ${navigationUrl ? `<a class="guest-share-action" href="${escapeHtml(navigationUrl)}" target="_blank" rel="noopener noreferrer">導航</a>` : ""}
+                  ${address ? `<button type="button" class="guest-share-action" data-copy-address="${escapeHtml(address)}">複製</button>` : ""}
+                  ${navigation}
                 </div>
                 <span class="guest-share-copy-status" role="status" aria-live="polite"></span>
               </div>` : ""}
@@ -345,14 +351,18 @@ export function renderGuestTrip(result, refreshStatus = "", shareToken = "") {
     `;
   }).join("");
 
-  const alternativeHtml = [...sights, ...restaurants].map(item => `
+  const alternativeHtml = [...sights, ...restaurants].map(item => {
+    const navigation = guestNavigationLinks({ ...item, title: item.name }, trip.location);
+    return `
     <article class="guest-share-alt">
       <h4>${escapeHtml(item.name || "未命名備案")}</h4>
       <p>${escapeHtml(item.subtype || "")}</p>
       ${item.hours ? `<p>營業時間：${escapeHtml(item.hours)}</p>` : ""}
       ${item.address ? `<p>地址：${escapeHtml(item.address)}</p>` : ""}
+      ${navigation ? `<div class="guest-share-actions">${navigation}</div>` : ""}
     </article>
-  `).join("");
+  `;
+  }).join("");
 
   const budgetHtml = budget.map(item => `
     <article class="guest-share-row">

@@ -15,8 +15,7 @@ const cloudSync = fs.readFileSync(new URL("../cloud-sync.js", import.meta.url), 
 test("anonymous itinerary cards provide copy, navigation, and compact external links", () => {
   assert.match(shareSource, /data-copy-address=/);
   assert.match(shareSource, /已複製地址/);
-  assert.match(shareSource, /google\.com\/maps\/search/);
-  assert.match(shareSource, /target="_blank" rel="noopener noreferrer">導航/);
+  assert.match(shareSource, /VoyageDailyTools\?\.scheduleNavigation\(item, location\)/);
   assert.match(shareSource, /getCompactExternalLinks/);
   assert.match(shareSource, /🔗 開啟連結/);
   assert.doesNotMatch(shareSource, /content\.links\.join/);
@@ -76,7 +75,7 @@ test("mobile form controls avoid iOS focus zoom without disabling page zoom", ()
 });
 
 test("service worker upgrades mutable assets and reloads a newly controlled page once", () => {
-  assert.match(worker, /voyage-book-shell-v120/);
+  assert.match(worker, /voyage-book-shell-v122/);
   assert.match(worker, /mobile-viewport\.css\?v=v6/);
   assert.match(worker, /mobile-viewport\.js\?v=v5/);
   assert.match(worker, /cache: "reload"/);

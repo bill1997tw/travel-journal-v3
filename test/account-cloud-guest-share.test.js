@@ -294,7 +294,7 @@ test("owner share controls bind after delayed app or account initialization", ()
   assert.match(source, /document\.readyState === "loading"/);
   assert.match(source, /shareHandlerBound === "true"/);
   assert.match(source, /shareButton\.dataset\.shareHandlerBound = "true"/);
-  assert.match(html, /account-cloud-share\.js\?v=v18/);
+  assert.match(html, /account-cloud-share\.js\?v=v19/);
 });
 
 test("valid anonymous shares always hydrate guarded guide content", async () => {

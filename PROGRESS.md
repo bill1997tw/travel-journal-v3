@@ -1,11 +1,22 @@
 # 悠遊小本本 Voyage Book｜工程交接
 
+## Google 地圖連結帶入重修（2026-12-25）
+
+- 不再抓 Google 網頁。`/api/google-maps-place` 只對 `maps.app.goo.gl`、`goo.gl/maps` 送 HEAD 跟轉址，從最終網址解析；解析規則在 `daily-tools.js` 的 `parseMapsLink`，伺服器、行程卡、備案卡和分享頁共用。
+- 座標只採網址裡的 `!3d!4d` 或明確的座標文字。`@lat,lng` 是畫面中心，實測可差到約 17 公里，有店名時不使用。
+- 手機分享的連結沒有座標，但帶有名稱和地址文字：格式明確才拆開，拆不開就整段放地址、店名留空。
+- 有座標才向 Nominatim 反查（zh-TW，每個執行個體每秒最多一次，記憶體快取 200 筆）。附近物件的名稱不採用，門牌只在 20 公尺內或同名時採用，查不到就留空。
+- 短連結展開後有座標時，連結欄會存完整網址，導航由網址即時取得座標，沒有新增資料欄位。導航順序：韓國走 NAVER、座標、地址、名稱加旅程地點。
+- 自動帶入只有一份流程（`runMapsAutofill`）。手填內容不覆蓋；換連結時只收回自己帶入的內容。
+- 測試入口為 `test/google-maps-link.test.js` 和 `node scripts/test-maps-autofill.cjs`，快取 shell v122（深色返回鈕尚未上線；之後要以 v123 以上、`index.css` v62 以上併入，不可再用 v121 發佈）。
+- AI API：`mapsUrl` 欄位、scope 與 OpenAPI 契約不變，資料庫無變更。
+
 ## 日常好用批次
 
 - 行程卡以景點既有地址優先，也能從同旅程唯一同名項目補地址。韓國使用 NAVER 地圖，其他地區開 Google Maps 路線。
 - 費用頁分類快捷預選分類、聚焦小數金額，沿用原本的帳本與幣別流程。行李內建三種範本，套用保留原項目與勾選，自訂範本由本機帳號保管。
 - 封面置中裁切為 16:9，最寬 1280 px，JPEG 上限 240 KiB，原圖不覆寫。照片處理或儲存失敗時保留表單。
-- 測試入口為 `node scripts/test-daily-tools.cjs`，快取 shell v120。資料庫和 Connector 契約無變更。
+- 測試入口為 `node scripts/test-daily-tools.cjs`，快取版本見上一節。資料庫和 Connector 契約無變更。
 
 ## 風格擴充、旅伴邀請與收藏串接（2026-12-20）
 
